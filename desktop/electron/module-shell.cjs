@@ -26,12 +26,10 @@ function mountModuleShell({ moduleId, label, modules, theme, identity }) {
     * { box-sizing: border-box; }
     header { height: 64px; background: #183734; border-bottom: 3px solid var(--tool-accent); padding: 0 28px; display: flex; align-items: center; justify-content: space-between; gap: 18px; }
     .identity, .actions { display: flex; align-items: center; gap: 20px; min-width: 0; }
-    .brand { font-size: 18px; font-weight: 600; white-space: nowrap; }
-    .title { border-left: 1px solid #668580; padding-left: 20px; color: #e1eeeb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .brand { font-size: 14px; font-weight: 600; white-space: nowrap; color: #c3d7ce; }
+    .title { color: #e1eeeb; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .identity { gap: 12px; }
     .tool-icon { width: 40px; height: 40px; padding: 3px; border-radius: 8px; background: #f2f6f1; object-fit: contain; }
-    .title { padding: 0; border: 0; font-weight: 600; }
-    .brand { font-size: 14px; color: #c3d7ce; }
     @media (prefers-reduced-motion: no-preference) {
       button { transition: background-color .16s, transform .16s; }
       button:active:not(:disabled) { transform: translateY(1px); }

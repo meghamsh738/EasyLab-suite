@@ -24,7 +24,7 @@ html[data-easylab-module="qpcr-analysis"] [data-testid="stHeader"] {
   top: 0 !important;
 }
 html[data-easylab-module="qpcr-analysis"] [data-testid="stMain"] {
-  height: 100%;
+  max-height: calc(100dvh - var(--easylab-suite-shell-offset));
 }
 html[data-easylab-module="qpcr-analysis"] [data-testid="stMainBlockContainer"] {
   padding-top: max(4.25rem, var(--st-top-spacing, 0px));
