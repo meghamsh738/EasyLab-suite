@@ -1,15 +1,26 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 import labNotebookIcon from './assets/module-icons/labnotebook.svg'
+import labNotebookBenchIcon from './assets/module-icons/bench/labnotebook.svg'
 import cdnaIcon from './assets/module-icons/cdna.svg'
+import cdnaBenchIcon from './assets/module-icons/bench/cdna.svg'
 import qpcrPlannerIcon from './assets/module-icons/qpcr-planner.svg'
+import qpcrPlannerBenchIcon from './assets/module-icons/bench/qpcr-planner.svg'
 import qpcrAnalysisIcon from './assets/module-icons/qpcr-analysis.svg'
+import qpcrAnalysisBenchIcon from './assets/module-icons/bench/qpcr-analysis.svg'
 import elisaIcon from './assets/module-icons/elisa-analysis.svg'
+import elisaBenchIcon from './assets/module-icons/bench/elisa-analysis.svg'
 import animalPairingIcon from './assets/module-icons/animal-pairing.svg'
+import animalPairingBenchIcon from './assets/module-icons/bench/animal-pairing.svg'
 import breedingIcon from './assets/module-icons/breeding.svg'
+import breedingBenchIcon from './assets/module-icons/bench/breeding.svg'
 import ymazeIcon from './assets/module-icons/ymaze.svg'
+import ymazeBenchIcon from './assets/module-icons/bench/ymaze.svg'
 import gelIcon from './assets/module-icons/gel.svg'
+import gelBenchIcon from './assets/module-icons/bench/gel.svg'
 import inventoryIcon from './assets/module-icons/inventory.svg'
+import inventoryBenchIcon from './assets/module-icons/bench/inventory.svg'
+import toolAccents from '../../desktop/electron/tool-accents.json'
 import PracticeExperience, { type BuiltInPracticeId } from './PracticeExperience'
 import { BUILTIN_LESSONS } from './tools/practice-builtins'
 
@@ -61,7 +72,19 @@ type ModuleDefinition<Id extends ToolId = ModuleId> = {
   outputs: string
   accent: string
   icon: string
+  benchIcon: string
   tags: string[]
+}
+
+function getBenchPosition(index: number, visibleToolCount: number): { left: string; top: string } {
+  const row = Math.floor(index / 5)
+  const column = index % 5
+  const rowToolCount = row === 0 ? Math.min(visibleToolCount, 5) : visibleToolCount - 5
+  const centeredColumn = column + (5 - rowToolCount) / 2
+  return {
+    left: `${2 + centeredColumn * 20}%`,
+    top: row === 0 ? '15%' : '49%',
+  }
 }
 
 const getElectronAPI = (): ElectronAPI | null => {
@@ -78,8 +101,9 @@ const MODULES: ModuleDefinition[] = [
     workflow: 'Write, import, review',
     inputs: 'Notes, images, files',
     outputs: 'Notebook state, exports',
-    accent: '#3156D4',
+    accent: toolAccents['labnotebook'],
     icon: labNotebookIcon,
+    benchIcon: labNotebookBenchIcon,
     tags: ['Daily logs', 'Intake', 'Attachments', 'write experiment notes', 'attach files', 'review captured messages'],
   },
   {
@@ -90,8 +114,9 @@ const MODULES: ModuleDefinition[] = [
     workflow: 'Plan reactions',
     inputs: 'RNA/sample table',
     outputs: 'Master mix table',
-    accent: '#C77916',
+    accent: toolAccents['cdna'],
     icon: cdnaIcon,
+    benchIcon: cdnaBenchIcon,
     tags: ['Dilutions', 'Volumes', 'Export', 'prepare cDNA', 'calculate RNA input', 'pipetting instructions'],
   },
   {
@@ -102,8 +127,9 @@ const MODULES: ModuleDefinition[] = [
     workflow: 'Build plate map',
     inputs: 'Sample list',
     outputs: 'Reviewed plate layout, master mix and Analysis handoff',
-    accent: '#088B74',
+    accent: toolAccents['qpcr-planner'],
     icon: qpcrPlannerIcon,
+    benchIcon: qpcrPlannerBenchIcon,
     tags: ['Layout', 'Controls', 'Overrides', 'place samples', 'plan qPCR plate', 'prepare master mix', 'handoff labels'],
   },
   {
@@ -114,8 +140,9 @@ const MODULES: ModuleDefinition[] = [
     workflow: 'Analyze run',
     inputs: 'Ct tables',
     outputs: 'Plots, report',
-    accent: '#B45309',
+    accent: toolAccents['qpcr-analysis'],
     icon: qpcrAnalysisIcon,
+    benchIcon: qpcrAnalysisBenchIcon,
     tags: ['Normalization', 'Plots', 'Report', 'normalize Cq', 'compare groups', 'export figures'],
   },
   {
@@ -126,8 +153,9 @@ const MODULES: ModuleDefinition[] = [
     workflow: 'Fit curve',
     inputs: 'Plate data',
     outputs: 'Concentrations',
-    accent: '#7C3AED',
+    accent: toolAccents['elisa-analysis'],
     icon: elisaIcon,
+    benchIcon: elisaBenchIcon,
     tags: ['Standards', 'QC', 'Quantification', 'check ELISA standard curve', 'review absorbance', 'calculate sample concentration'],
   },
   {
@@ -138,8 +166,9 @@ const MODULES: ModuleDefinition[] = [
     workflow: 'Group animals',
     inputs: 'CSV/XLSX',
     outputs: 'Cohort export',
-    accent: '#2563EB',
+    accent: toolAccents['animal-pairing'],
     icon: animalPairingIcon,
+    benchIcon: animalPairingBenchIcon,
     tags: ['Cohorts', 'Genotypes', 'Excel', 'balance animal groups', 'pair animals', 'match group sizes'],
   },
   {
@@ -150,8 +179,9 @@ const MODULES: ModuleDefinition[] = [
     workflow: 'Select pairs',
     inputs: 'Gene catalog',
     outputs: 'Pair list',
-    accent: '#168451',
+    accent: toolAccents['breeding'],
     icon: breedingIcon,
+    benchIcon: breedingBenchIcon,
     tags: ['Breeding', 'Genes', 'Probability', 'choose breeding pairs', 'compare genotypes', 'offspring ratios'],
   },
   {
@@ -162,8 +192,9 @@ const MODULES: ModuleDefinition[] = [
     workflow: 'Randomize schedule',
     inputs: 'Animal rows',
     outputs: 'CSV/Excel',
-    accent: '#C0266A',
+    accent: toolAccents['ymaze'],
     icon: ymazeIcon,
+    benchIcon: ymazeBenchIcon,
     tags: ['Schedule', 'Randomize', 'Export', 'create Y-maze schedule', 'assign arms', 'learning reversal'],
   },
 ]
@@ -177,8 +208,9 @@ const BUILT_IN_TOOLS: ModuleDefinition<BuiltInToolId>[] = [
     workflow: 'Annotate images',
     inputs: 'Gel or blot photo',
     outputs: 'Labeled PNG, editable project',
-    accent: '#6950a1',
+    accent: toolAccents['gel-labeler'],
     icon: gelIcon,
+    benchIcon: gelBenchIcon,
     tags: ['Gels', 'Blots', 'Lanes', 'Annotations', 'label a gel', 'label a blot', 'mark bands'],
   },
   {
@@ -189,8 +221,9 @@ const BUILT_IN_TOOLS: ModuleDefinition<BuiltInToolId>[] = [
     workflow: 'Record stock movements',
     inputs: 'Reagents and supplies',
     outputs: 'Stock list and backup',
-    accent: '#976016',
+    accent: toolAccents['lab-inventory'],
     icon: inventoryIcon,
+    benchIcon: inventoryBenchIcon,
     tags: ['Reagents', 'Stock', 'Restock', 'Freezer', 'find a reagent', 'check low stock', 'track lot and expiry'],
   },
 ]
@@ -546,10 +579,10 @@ function SuiteLauncher() {
       <main className="suite-workspace" id="tool-library" tabIndex={-1}>
         <header className="suite-header">
           <h2>Your lab workspace</h2>
-          <p>Find the next task, choose a tool, and see what it can do before opening your work.</p>
+          <p>Choose a tool for your next task.</p>
         </header>
         {showFirstUseInvite && <section className="first-use-invite" data-testid="first-use-practice-invite" aria-labelledby="first-use-invite-title">
-          <div><p className="first-use-invite-kicker">NEW TO EASYLAB?</p><h2 id="first-use-invite-title">Try a practice lesson or start your own work</h2><p>Practice lessons use fictional examples. You can open a lesson at any time from the tool list.</p></div>
+          <div><h2 id="first-use-invite-title">Practise with a sample or start your own work</h2><p>Practice uses fictional data in a separate workspace.</p></div>
           <div className="first-use-invite-actions">
             <button type="button" className="first-use-practice" onClick={openPracticePicker}>Practise with an example</button>
             <button type="button" className="first-use-work" onClick={dismissFirstUseInvite}>Start my work</button>
@@ -594,37 +627,78 @@ function SuiteLauncher() {
             </div>}
           </div>
         </section> : <>
-          <div className="library-heading">
-            <h2>{query.trim() ? 'Search results' : activeGroup === 'All' ? 'All tools' : activeGroup}</h2>
-            <p role="status">{filteredModules.length} {filteredModules.length === 1 ? 'tool' : 'tools'}{query.trim() ? ` matching “${query.trim()}”` : ''}</p>
-            <button ref={practicePickerTriggerRef} type="button" className="practice-picker-trigger" onClick={openPracticePicker}>Practice lessons</button>
-          </div>
-          <section className="module-library" aria-label="Suite tools" aria-busy={Boolean(launchingModule || startingPractice)}>
-            {filteredModules.map(module => (
-              <article className="module-row" key={module.id} data-testid={`module-card-${module.id}`}>
-                <img className="module-icon" src={module.icon} alt="" width="44" height="44" />
-                <h3>{module.name}</h3>
-                <p className="module-summary">{SUMMARIES[module.id]}</p>
-                <span className="module-group">{module.group}</span>
-                <div className="module-actions">
-                  {completedLessons.has(module.id) && <span className="practice-complete-badge">Practice complete</span>}
-                  <button className="primary" data-testid={`module-launch-${module.id}`} aria-label={`Open ${module.name}`}
-                    onMouseEnter={() => handlePrewarm(module.id)} onFocus={() => handlePrewarm(module.id)}
-                    onClick={() => void openTool(module.id)} disabled={Boolean(launchingModule || startingPractice)}>
-                    {launchingModule === module.id ? 'Opening…' : 'Open'}
-                  </button>
-                  <button className="practice-picker-button" data-testid={`module-practice-${module.id}`} aria-label={`Practice: ${PRACTICE_LESSON_LABELS[module.id]}`}
-                    onClick={() => void handleStartPractice(module.id)} disabled={Boolean(launchingModule || startingPractice)}>
-                    {startingPractice === module.id ? 'Opening…' : 'Practice'}
-                  </button>
+          <div className="launcher-layout">
+            <section className="bench-workspace" aria-labelledby="bench-title">
+              <header className="bench-heading">
+                <div><h2 id="bench-title">{query.trim() ? 'Search results' : activeGroup === 'All' ? 'The bench' : activeGroup}</h2>
+                  <p>{query.trim() ? filteredModules.length + (filteredModules.length === 1 ? ' tool for “' : ' tools for “') + query.trim() + '”' : ''}</p></div>
+                <button ref={practicePickerTriggerRef} type="button" className="practice-picker-trigger" onClick={openPracticePicker}>Practice lessons</button>
+              </header>
+              <div className="bench-deck" data-testid="tool-bench">
+                <div className="bench-grid" role="group" aria-label="Tools on the lab bench" aria-busy={Boolean(launchingModule || startingPractice)}>
+                  {filteredModules.map((module, index) => (
+                    <button className="bench-tool" key={module.id} type="button"
+                      data-testid={'bench-tool-' + module.id} data-tool-id={module.id}
+                      style={{ '--tool-accent': module.accent, ...getBenchPosition(index, filteredModules.length) } as React.CSSProperties}
+                      aria-label={'Open ' + module.name + ' from the lab bench'}
+                      onMouseEnter={() => handlePrewarm(module.id)} onFocus={() => handlePrewarm(module.id)}
+                      onClick={() => void openTool(module.id)} disabled={Boolean(launchingModule || startingPractice)}>
+                      <span className="bench-object">
+                        <img className="bench-illustration" src={module.benchIcon} alt="" width="112" height="112" />
+                        {module.id === 'labnotebook' && <span className="bench-motion bench-motion--page" aria-hidden="true" />}
+                        {module.id === 'qpcr-planner' && <span className="bench-motion bench-motion--wells" aria-hidden="true">
+                          {Array.from({ length: 12 }, (_, well) => <i key={well} />)}
+                        </span>}
+                        {module.id === 'gel-labeler' && <span className="bench-motion bench-motion--bands" aria-hidden="true">
+                          <i /><i /><i />
+                        </span>}
+                        {module.id === 'qpcr-analysis' && <span className="bench-motion bench-motion--screen" aria-hidden="true" />}
+                        {module.id === 'elisa-analysis' && <span className="bench-motion bench-motion--reader" aria-hidden="true" />}
+                        {module.id === 'animal-pairing' && <span className="bench-motion bench-motion--mouse" aria-hidden="true" />}
+                        {module.id === 'breeding' && <span className="bench-motion bench-motion--pedigree" aria-hidden="true" />}
+                        {module.id === 'ymaze' && <span className="bench-motion bench-motion--maze" aria-hidden="true" />}
+                        {module.id === 'cdna' && <span className="bench-motion bench-motion--tube" aria-hidden="true" />}
+                        {module.id === 'lab-inventory' && <span className="bench-motion bench-motion--inventory" aria-hidden="true" />}
+                      </span>
+                      <span className="bench-tool-name">{module.name}</span>
+                    </button>
+                  ))}
                 </div>
-              </article>
-            ))}
-            {filteredModules.length === 0 && <div className="empty" data-testid="suite-empty">
-              <h3>No matching tools</h3><p>Try a tool name, a workflow, or another category.</p>
-              <button className="primary" onClick={resetView}>Show all tools</button>
-            </div>}
-          </section>
+              </div>
+            </section>
+            <section className="tool-list" aria-label="Suite tools" aria-busy={Boolean(launchingModule || startingPractice)}>
+              <div className="tool-list-heading">
+                <h2>Tool list</h2>
+                <p role="status">{filteredModules.length}{query.trim() ? ' matching' : ' tools'}</p>
+              </div>
+              <div className="module-library">
+                {filteredModules.map(module => (
+                  <article className="module-row" key={module.id} data-testid={'module-card-' + module.id}
+                    style={{ '--tool-accent': module.accent } as React.CSSProperties}>
+                    <img className="module-icon" src={module.icon} alt="" width="40" height="40" />
+                    <div className="module-row-copy"><h3>{module.name}</h3><p className="module-summary">{SUMMARIES[module.id]}</p>
+                      {completedLessons.has(module.id) && <span className="practice-complete-badge">Practice complete</span>}
+                    </div>
+                    <div className="module-actions">
+                      <button className="primary" data-testid={'module-launch-' + module.id} aria-label={'Open ' + module.name}
+                        onMouseEnter={() => handlePrewarm(module.id)} onFocus={() => handlePrewarm(module.id)}
+                        onClick={() => void openTool(module.id)} disabled={Boolean(launchingModule || startingPractice)}>
+                        {launchingModule === module.id ? 'Opening…' : 'Open'}
+                      </button>
+                      <button className="practice-picker-button" data-testid={'module-practice-' + module.id} aria-label={'Practice: ' + PRACTICE_LESSON_LABELS[module.id]}
+                        onClick={() => void handleStartPractice(module.id)} disabled={Boolean(launchingModule || startingPractice)}>
+                        {startingPractice === module.id ? 'Opening…' : 'Practice'}
+                      </button>
+                    </div>
+                  </article>
+                ))}
+                {filteredModules.length === 0 && <div className="empty" data-testid="suite-empty">
+                  <h3>No matching tools</h3><p>Try a tool name, a workflow, or another category.</p>
+                  <button className="primary" onClick={resetView}>Show all tools</button>
+                </div>}
+              </div>
+            </section>
+          </div>
         </>}
       </main>
       {activeNotice && <DesktopNotice module={activeNotice} purpose={noticePurpose} returnFocusTo={noticeReturnFocus.current} onClose={() => setWebNotice(null)} />}
