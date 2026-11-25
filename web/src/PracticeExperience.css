@@ -41,10 +41,37 @@
   justify-content: space-between;
   gap: 8px;
   padding: 9px 15px;
-  border-bottom: 1px solid #e9efed;
-  color: #607a73;
+  border-bottom: 1px solid var(--tool-accent);
+  background: var(--tool-accent);
+  color: white;
   font: 500 9px var(--font-mono, 'IBM Plex Mono', monospace);
   letter-spacing: .12em;
+}
+
+.practice-guide-identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font: 600 14px var(--font-sans, sans-serif);
+  letter-spacing: 0;
+}
+.practice-guide-identity img {
+  width: 32px;
+  height: 32px;
+  padding: 2px;
+  background: #f5f8f0;
+  border-radius: 6px;
+}
+.practice-progress {
+  display: block;
+  width: calc(100% - 34px);
+  height: 5px;
+  margin: 10px 17px 0;
+  accent-color: var(--tool-accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .practice-current-step, .practice-finished { animation: guide-step-in 180ms ease-out; }
+  @keyframes guide-step-in { from { opacity: .6; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 }
 
 .practice-example-tag {
@@ -103,9 +130,9 @@
   min-height: 39px;
   margin-top: 15px;
   padding: 8px 12px;
-  border: 1px solid #1a5b52;
+  border: 1px solid var(--tool-accent);
   border-radius: 6px;
-  background: #1a5b52;
+  background: var(--tool-accent);
   color: #fff;
   font-size: 13px;
   font-weight: 600;
@@ -114,8 +141,8 @@
 
 .practice-show-me:hover:not(:disabled),
 .practice-primary:hover:not(:disabled) {
-  border-color: #12453f;
-  background: #12453f;
+  border-color: var(--tool-accent);
+  background: color-mix(in srgb, var(--tool-accent) 85%, black);
 }
 
 .practice-primary:disabled { cursor: not-allowed; opacity: .52; }
@@ -242,5 +269,5 @@
 @media (prefers-reduced-motion: reduce) {
   .practice-experience *,
   .practice-experience *::before,
-  .practice-experience *::after { transition-duration: 150ms !important; scroll-behavior: auto !important; }
+  .practice-experience *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }

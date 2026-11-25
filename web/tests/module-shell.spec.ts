@@ -133,3 +133,20 @@ test('Practice opens beside the current tool and leaves the draft available at a
   await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(await page.getByRole('button', { name: 'Back to tools' }).evaluate(button => button.getBoundingClientRect().right)).toBeLessThanOrEqual(760)
 })
+
+test('qPCR step heading clears both desktop toolbars', async ({ page }) => {
+  // Streamlit positions its header inside the scrollable app viewport.
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', `
+      <div data-testid="stAppViewContainer" style="position:absolute;inset:0">
+        <header data-testid="stHeader" style="position:absolute;height:60px;width:100%"></header>
+        <main data-testid="stMainBlockContainer"><p>Step 1 of 7</p></main>
+      </div>`)
+  })
+  await page.evaluate(buildModuleShellOverlayScript('qpcr-analysis', 'qPCR Analysis', [{ id: 'qpcr-analysis', label: 'qPCR Analysis' }]))
+  const shell = await page.locator('#easylab-module-shell').boundingBox()
+  const streamlit = await page.getByTestId('stHeader').boundingBox()
+  const step = await page.getByText('Step 1 of 7', { exact: true }).boundingBox()
+  expect(streamlit!.y).toBeGreaterThanOrEqual(shell!.y + shell!.height)
+  expect(step!.y).toBeGreaterThanOrEqual(streamlit!.y + streamlit!.height)
+})

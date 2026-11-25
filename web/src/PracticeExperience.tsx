@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ComponentType } from 'react'
+import type { ComponentType, CSSProperties } from 'react'
 import { BUILTIN_LESSONS } from './tools/practice-builtins'
+import toolAccents from '../../desktop/electron/tool-accents.json'
+import gelIcon from './assets/module-icons/gel.svg'
+import inventoryIcon from './assets/module-icons/inventory.svg'
 import './PracticeExperience.css'
+
+const practiceIcons = { 'gel-labeler': gelIcon, 'lab-inventory': inventoryIcon }
 
 export type BuiltInPracticeId = 'gel-labeler' | 'lab-inventory'
 
@@ -127,14 +132,15 @@ export default function PracticeExperience({ id, Tool, onExit, onComplete, onSta
     completionStartedRef.current = false
   }
 
-  return <main className="practice-experience" data-testid="practice-experience" data-practice-id={id}>
+  return <main className="practice-experience" data-testid="practice-experience" data-practice-id={id} style={{ '--tool-accent': toolAccents[id] } as CSSProperties}>
     <div className="practice-frame">
       <div className="practice-tool-region" ref={toolRegionRef}>
         <Tool key={`${id}-${runKey}`} onBack={onExit} onStartPractice={onStartPractice} practice />
       </div>
       <aside className="practice-guide" aria-labelledby="practice-guide-title">
-        <div className="practice-guide-topline"><span>PRACTICE GUIDE</span><span>{stepIndex < lesson.steps.length ? `${stepIndex + 1} / ${lesson.steps.length}` : 'Complete'}</span></div>
+        <div className="practice-guide-topline"><span className="practice-guide-identity"><img src={practiceIcons[id]} alt="" />Guided practice</span><span>{stepIndex < lesson.steps.length ? `${stepIndex + 1} / ${lesson.steps.length}` : 'Complete'}</span></div>
         <h1 id="practice-guide-title">{lesson.title}</h1>
+        <progress className="practice-progress" aria-label="Completed steps" max={lesson.steps.length} value={stepIndex} />
         {completed ? <div className="practice-finished" role="status">
           <span className="practice-finished-check" aria-hidden="true">✓</span>
           <h2>Practice complete</h2>
@@ -144,7 +150,7 @@ export default function PracticeExperience({ id, Tool, onExit, onComplete, onSta
           <h2>{savingCompletion ? 'Saving practice completion…' : 'All steps completed'}</h2>
           <p>Your completed lesson will be remembered on this device.</p>
           {completionError && <div className="practice-error" role="alert"><p>{completionError}</p><button type="button" className="practice-show-me" disabled={savingCompletion} onClick={() => void markLessonComplete()}>Try again</button></div>}
-        </div> : <div className="practice-current-step" aria-live="polite" aria-atomic="true">
+        </div> : <div key={stepIndex} className="practice-current-step" aria-live="polite" aria-atomic="true">
           <p className="practice-step-count">Step {stepIndex + 1} of {lesson.steps.length}</p>
           <h2>{currentStep?.instruction}</h2>
           <p className="practice-step-hint">{currentStep?.hint}</p>

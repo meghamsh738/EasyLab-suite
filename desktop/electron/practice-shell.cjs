@@ -1,19 +1,22 @@
 const fs = require('node:fs')
 const path = require('node:path')
+const { toolIdentity } = require('./tool-identity.cjs')
 
-function mountPractice(id, lesson, styles) {
+function mountPractice(id, lesson, styles, identity) {
   if (document.getElementById('easylab-practice-guide')) return
   const host = document.createElement('aside')
   host.id = 'easylab-practice-guide'
   host.setAttribute('aria-label', 'Practice guide')
+  host.style.setProperty('--tool-accent', identity.accent)
   document.documentElement.dataset.easylabPracticing = id
   const layout = document.createElement('style')
   layout.textContent = styles.layout
   document.head.append(layout)
   const root = host.attachShadow({ mode: 'open' })
-  root.innerHTML = '<style></style><section><header><span>Guided practice</span><button class="exit">Exit practice</button></header><div class="body"><h2></h2><p class="count"></p><progress></progress><div aria-live="polite" aria-atomic="true"><h3></h3><p class="hint"></p></div><button class="locate">Show me where</button><button class="again">Restart lesson</button><p class="feedback" role="status"></p></div><footer>Practice files are cleared when you leave.</footer></section>'
+  root.innerHTML = '<style></style><section><header><span class="guide-label"><img alt="">Guided practice</span><button class="exit">Exit practice</button></header><div class="body"><h2></h2><p class="count"></p><progress></progress><div aria-live="polite" aria-atomic="true"><h3></h3><p class="hint"></p></div><button class="locate">Show me where</button><button class="again">Restart lesson</button><p class="feedback" role="status"></p></div><footer>Practice files are cleared when you leave.</footer></section>'
   const find = selector => root.querySelector(selector)
   find('style').textContent = styles.panel
+  find('header img').src = identity.icon
   find('h2').textContent = lesson.title
   document.body.prepend(host)
   let index = 0
@@ -104,7 +107,7 @@ function buildPracticeShell(id) {
     panel: fs.readFileSync(path.join(__dirname, 'practice-panel.css'), 'utf8'),
     layout: fs.readFileSync(path.join(__dirname, 'practice-layout.css'), 'utf8'),
   }
-  return ';(' + mountPractice.toString() + ')(' + JSON.stringify(id) + ',{title:' + JSON.stringify(lesson.title) + ',steps:[' + steps.join(',') + ']},' + JSON.stringify(styles) + ');'
+  return ';(' + mountPractice.toString() + ')(' + JSON.stringify(id) + ',{title:' + JSON.stringify(lesson.title) + ',steps:[' + steps.join(',') + ']},' + JSON.stringify(styles) + ',' + JSON.stringify(toolIdentity(id)) + ');'
 }
 
 module.exports = { buildPracticeShell }

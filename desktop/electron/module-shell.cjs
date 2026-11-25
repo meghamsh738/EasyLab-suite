@@ -1,8 +1,9 @@
 const fs = require('node:fs')
 const path = require('node:path')
+const { toolIdentity } = require('./tool-identity.cjs')
 
 // Suite-owned presentation is applied to bundled modules without changing their data or calculations.
-function mountModuleShell({ moduleId, label, modules, theme }) {
+function mountModuleShell({ moduleId, label, modules, theme, identity }) {
   const api = window.electronAPI
   if (!api?.returnToSuite) return
   const previousShell = document.getElementById('easylab-module-shell')
@@ -18,14 +19,23 @@ function mountModuleShell({ moduleId, label, modules, theme }) {
   const shell = document.createElement('div')
   shell.id = 'easylab-module-shell'
   // Shadow DOM prevents module button, select and modal styles from leaking into navigation.
+  shell.style.setProperty('--tool-accent', identity.accent)
   const root = shell.attachShadow({ mode: 'open' })
   root.innerHTML = `<style>
     :host { position: fixed; inset: 0 0 auto; z-index: 2147483400; display: block; font: 14px/1.4 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #fff; }
     * { box-sizing: border-box; }
-    header { height: 64px; background: #153b3b; border-bottom: 1px solid #254a49; padding: 0 28px; display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+    header { height: 64px; background: #183734; border-bottom: 3px solid var(--tool-accent); padding: 0 28px; display: flex; align-items: center; justify-content: space-between; gap: 18px; }
     .identity, .actions { display: flex; align-items: center; gap: 20px; min-width: 0; }
     .brand { font-size: 18px; font-weight: 600; white-space: nowrap; }
     .title { border-left: 1px solid #668580; padding-left: 20px; color: #e1eeeb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .identity { gap: 12px; }
+    .tool-icon { width: 40px; height: 40px; padding: 3px; border-radius: 8px; background: #f2f6f1; object-fit: contain; }
+    .title { padding: 0; border: 0; font-weight: 600; }
+    .brand { font-size: 14px; color: #c3d7ce; }
+    @media (prefers-reduced-motion: no-preference) {
+      button { transition: background-color .16s, transform .16s; }
+      button:active:not(:disabled) { transform: translateY(1px); }
+    }
     .actions { flex-shrink: 0; gap: 12px; }
     button, select { font: inherit; border-radius: 6px; min-height: 36px; padding: 7px 13px; border: 1px solid #a1b8b3; background: #fff; color: #172e35; cursor: pointer; }
     select { width: 212px; }
@@ -45,9 +55,10 @@ function mountModuleShell({ moduleId, label, modules, theme }) {
     .dialog-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
     .leave { background: #16766b; color: #fff; border-color: #16766b; }
     @media (max-width: 760px) { header { padding: 0 16px; gap: 12px; } .brand { display: none; } .title { padding: 0; border: 0; font-size: 14px; font-weight: 600; } select { width: 160px; } }
-    @media (max-width: 480px) { .identity { display: none; } .actions { width: 100%; justify-content: space-between; } select { width: min(220px, 65vw); } }
+    @media (max-width: 480px) { .identity { display: none; } .actions { width: 100%; justify-content: space-between; } select { min-width: 0; width: auto; flex: 1; } .actions { gap: 5px; } .actions button { padding-inline: 8px; } }
     @media (max-width: 600px) { .browser-long { display: none; } .browser-short { display: inline; } .actions:has(.browser:not([hidden])) select { width: 140px; } .actions:has(.browser:not([hidden])) button { font-size: 12px; padding: 7px 9px; } }
-    </style><header aria-label="Suite navigation"><div class="identity"><span class="brand">Easylab Suite Next</span><span class="title"></span></div><div class="actions"><label class="sr-only" for="tool-switcher">Switch tool</label><select id="tool-switcher"></select><button class="browser" type="button" aria-label="Open Notebook in browser" hidden><span class="browser-long">Open in browser</span><span class="browser-short">Browser</span></button><button class="practice" type="button">Practice</button><button class="home" type="button">Back to tools</button></div></header><p class="error" role="alert" hidden></p><p class="message" role="status" hidden></p><dialog aria-labelledby="leave-heading"><h2 id="leave-heading">Leave this tool?</h2><p>Changes in this tool may be lost. Export any results you want to keep before leaving.</p><div class="dialog-actions"><button class="stay" type="button">Keep working</button><button class="leave" type="button">Leave tool</button></div></dialog>`
+    </style><header aria-label="Suite navigation"><div class="identity"><span class="brand">Easylab Suite Next</span><img class="tool-icon" alt=""><span class="title"></span></div><div class="actions"><label class="sr-only" for="tool-switcher">Switch tool</label><select id="tool-switcher"></select><button class="browser" type="button" aria-label="Open Notebook in browser" hidden><span class="browser-long">Open in browser</span><span class="browser-short">Browser</span></button><button class="practice" type="button">Practice</button><button class="home" type="button">Back to tools</button></div></header><p class="error" role="alert" hidden></p><p class="message" role="status" hidden></p><dialog aria-labelledby="leave-heading"><h2 id="leave-heading">Leave this tool?</h2><p>Changes in this tool may be lost. Export any results you want to keep before leaving.</p><div class="dialog-actions"><button class="stay" type="button">Keep working</button><button class="leave" type="button">Leave tool</button></div></dialog>`
+  root.querySelector('.tool-icon').src = identity.icon
   root.querySelector('.title').textContent = label
   const select = root.querySelector('select')
   for (const module of modules) {
@@ -174,6 +185,6 @@ function mountModuleShell({ moduleId, label, modules, theme }) {
 
 function buildModuleShellOverlayScript(moduleId, label, modules) {
   const theme = fs.readFileSync(path.join(__dirname, 'module-theme.css'), 'utf8')
-  return `;(${mountModuleShell.toString()})(${JSON.stringify({ moduleId, label, modules, theme })});`
+  return `;(${mountModuleShell.toString()})(${JSON.stringify({ moduleId, label, modules, theme, identity: toolIdentity(moduleId) })});`
 }
 module.exports = { buildModuleShellOverlayScript }
