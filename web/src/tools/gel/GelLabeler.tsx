@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import './GelLabeler.css'
 import { labeledPngName, renderLabeledPng } from './exportPng'
 import { createProjectJson, loadImageFile, readProjectFile, safeImageName } from './project'
@@ -14,9 +14,61 @@ import {
   type GelSourceImage,
 } from './types'
 
-type GelLabelerProps = { onBack: () => void }
+type GelLabelerProps = { onBack: () => void; onStartPractice?: () => void; practice?: boolean }
 type Notice = { kind: 'error' | 'success' | 'info'; message: string }
-type GelProjectSaveAPI = { saveGelProject?: (fileName: string, contents: ArrayBuffer) => Promise<boolean> }
+type GelProjectSaveAPI = {
+  saveGelProject?: (fileName: string, contents: ArrayBuffer) => Promise<boolean>
+  onPracticeDownload?: (callback: (fileName: string) => void) => () => void
+}
+type DownloadOutcome = 'completed' | 'started' | 'unconfirmed'
+
+async function makePracticeGel(): Promise<GelSourceImage> {
+  const canvas = document.createElement('canvas')
+  canvas.width = 880
+  canvas.height = 560
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('The practice image could not be drawn in this browser.')
+
+  const wash = context.createLinearGradient(0, 0, 0, canvas.height)
+  wash.addColorStop(0, '#18252a')
+  wash.addColorStop(1, '#26383d')
+  context.fillStyle = wash
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  context.fillStyle = '#31484c'
+  context.fillRect(48, 38, canvas.width - 96, canvas.height - 76)
+
+  const laneLefts = [92, 222, 352, 482, 612, 742]
+  for (let lane = 0; lane < laneLefts.length; lane += 1) {
+    const left = laneLefts[lane]
+    context.fillStyle = lane % 2 ? '#3d5559' : '#354d51'
+    context.fillRect(left, 63, 54, 430)
+    context.fillStyle = '#6f8b8b'
+    context.fillRect(left + 23, 63, 2, 430)
+
+    const bands = [
+      [120 + (lane % 3) * 20, 3 + (lane % 2)],
+      [232 + ((lane + 1) % 4) * 17, 4],
+      [346 + ((lane + 2) % 3) * 21, 3 + ((lane + 1) % 2)],
+      ...(lane % 2 ? [[430 + (lane % 3) * 12, 3]] : []),
+    ]
+    for (const [top, thickness] of bands) {
+      context.save()
+      context.shadowColor = '#b4f1dc99'
+      context.shadowBlur = 13
+      context.fillStyle = '#c3f1df'
+      context.fillRect(left + 5, top, 44, thickness)
+      context.restore()
+      context.fillStyle = '#d8faea'
+      context.fillRect(left + 8, top, 38, Math.max(2, thickness - 1))
+    }
+  }
+
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(result => result ? resolve(result) : reject(new Error('The practice image could not be encoded.')), 'image/png')
+  })
+  const url = URL.createObjectURL(blob)
+  return { fileName: 'practice-gel-sample.png', mimeType: 'image/png', blob, url, width: canvas.width, height: canvas.height }
+}
 
 function makeId(): string {
   return `label-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
@@ -33,11 +85,60 @@ function saveBlob(blob: Blob, fileName: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 15_000)
 }
 
+function practiceDownloadNameMatches(requestedName: string, completedName: string): boolean {
+  const completedLeaf = completedName.split(/[\\/]/).pop() ?? ''
+  const expectedNames = /^practice[-_ ]/i.test(requestedName) ? [requestedName] : [requestedName, `Practice-${requestedName}`]
+  return expectedNames.some(expectedName => {
+    const expectedExtensionStart = expectedName.lastIndexOf('.')
+    const completedExtensionStart = completedLeaf.lastIndexOf('.')
+    const expectedExtension = expectedExtensionStart > 0 ? expectedName.slice(expectedExtensionStart) : ''
+    const completedExtension = completedExtensionStart > 0 ? completedLeaf.slice(completedExtensionStart) : ''
+    if (expectedExtension.toLocaleLowerCase() !== completedExtension.toLocaleLowerCase()) return false
+
+    const expectedStem = expectedExtensionStart > 0 ? expectedName.slice(0, expectedExtensionStart) : expectedName
+    const completedStem = completedExtensionStart > 0 ? completedLeaf.slice(0, completedExtensionStart) : completedLeaf
+    if (completedStem.toLocaleLowerCase() === expectedStem.toLocaleLowerCase()) return true
+    if (!completedStem.toLocaleLowerCase().startsWith(`${expectedStem} (`.toLocaleLowerCase())) return false
+    return /^ \(\d+\)$/i.test(completedStem.slice(expectedStem.length))
+  })
+}
+
+function downloadBlob(blob: Blob, fileName: string, practice: boolean, onPracticeDownload?: GelProjectSaveAPI['onPracticeDownload']): Promise<DownloadOutcome> {
+  if (!practice) {
+    saveBlob(blob, fileName)
+    return Promise.resolve('started')
+  }
+
+  if (!onPracticeDownload) {
+    saveBlob(blob, fileName)
+    return Promise.resolve('started')
+  }
+
+  return new Promise(resolve => {
+    let unsubscribe = () => {}
+    let settled = false
+    const finish = (outcome: DownloadOutcome) => {
+      if (settled) return
+      settled = true
+      window.clearTimeout(timeout)
+      unsubscribe()
+      resolve(outcome)
+    }
+    const timeout = window.setTimeout(() => finish('unconfirmed'), 60_000)
+    unsubscribe = onPracticeDownload(file => { if (practiceDownloadNameMatches(fileName, file)) finish('completed') })
+    try {
+      saveBlob(blob, fileName)
+    } catch {
+      finish('unconfirmed')
+    }
+  })
+}
+
 function imageStem(fileName: string): string {
   return safeImageName(fileName).replace(/\.[^.]+$/, '') || 'gel-image'
 }
 
-export default function GelLabeler({ onBack }: GelLabelerProps) {
+export default function GelLabeler({ onBack, onStartPractice, practice = false }: GelLabelerProps) {
   const [source, setSource] = useState<GelSourceImage | null>(null)
   const [annotations, setAnnotations] = useState<GelAnnotation[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -50,6 +151,19 @@ export default function GelLabeler({ onBack }: GelLabelerProps) {
   const imageInputRef = useRef<HTMLInputElement>(null)
   const projectInputRef = useRef<HTMLInputElement>(null)
   const dirtyRef = useRef(false)
+  const pendingAnnotationFocusRef = useRef<string | null>(null)
+  const practiceMilestonesRef = useRef(new Set<number>())
+  const lastPracticeStepRef = useRef(-1)
+
+  const completePracticeMilestone = useCallback((milestone: 0 | 1 | 2 | 3) => {
+    if (!practice) return
+    practiceMilestonesRef.current.add(milestone)
+    while (practiceMilestonesRef.current.has(lastPracticeStepRef.current + 1)) {
+      const step = lastPracticeStepRef.current + 1
+      lastPracticeStepRef.current = step
+      window.dispatchEvent(new CustomEvent('easylab-practice-progress', { detail: { id: 'gel-labeler', step } }))
+    }
+  }, [practice])
 
   const selectedAnnotation = useMemo(
     () => annotations.find(annotation => annotation.id === selectedId) ?? null,
@@ -68,6 +182,39 @@ export default function GelLabeler({ onBack }: GelLabelerProps) {
     return () => { if (url) URL.revokeObjectURL(url) }
   }, [source?.url])
 
+  useEffect(() => {
+    if (!practice) return
+    let cancelled = false
+    void makePracticeGel().then(sample => {
+      if (cancelled) {
+        URL.revokeObjectURL(sample.url)
+        return
+      }
+      setSource(sample)
+      setAnnotations([])
+      setSelectedId(null)
+      setPlacementMode(null)
+      dirtyRef.current = false
+      setDirty(false)
+      setNotice({ kind: 'info', message: 'Fictional practice gel loaded. No experiment image is used.' })
+    }).catch(error => {
+      if (!cancelled) setNotice({ kind: 'error', message: error instanceof Error ? error.message : 'The practice image could not be created.' })
+    })
+    return () => { cancelled = true }
+  }, [practice, completePracticeMilestone])
+
+  useEffect(() => {
+    if (placementMode) stageRef.current?.focus()
+  }, [placementMode])
+
+  useEffect(() => {
+    const id = pendingAnnotationFocusRef.current
+    if (!id) return
+    const annotationButton = stageRef.current?.querySelector<HTMLButtonElement>(`[data-annotation-id="${id}"]`)
+    annotationButton?.focus()
+    pendingAnnotationFocusRef.current = null
+  }, [annotations])
+
   const sourceHeight = source?.height
   useEffect(() => {
     const stage = stageRef.current
@@ -81,13 +228,13 @@ export default function GelLabeler({ onBack }: GelLabelerProps) {
 
   useEffect(() => {
     const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
-      if (!dirtyRef.current) return
+      if (practice || !dirtyRef.current) return
       event.preventDefault()
       event.returnValue = ''
     }
     window.addEventListener('beforeunload', warnBeforeLeaving)
     return () => window.removeEventListener('beforeunload', warnBeforeLeaving)
-  }, [])
+  }, [practice])
 
   function confirmReplace(): boolean {
     if (!dirtyRef.current) return true
@@ -95,12 +242,18 @@ export default function GelLabeler({ onBack }: GelLabelerProps) {
   }
 
   function handleBack(): void {
+    if (practice) {
+      updateDirty(false)
+      onBack()
+      return
+    }
     if (!confirmReplace()) return
     updateDirty(false)
     onBack()
   }
 
   async function handleImageFile(file: File): Promise<void> {
+    if (practice) return
     if (!confirmReplace()) return
     setBusy(true)
     setNotice(null)
@@ -120,6 +273,7 @@ export default function GelLabeler({ onBack }: GelLabelerProps) {
   }
 
   async function handleProjectFile(file: File): Promise<void> {
+    if (practice) return
     setBusy(true)
     setNotice(null)
     let projectUrl: string | null = null
@@ -154,14 +308,21 @@ export default function GelLabeler({ onBack }: GelLabelerProps) {
       const fileName = `${imageStem(source.fileName)}.gel.json`
       const electronApi = (window as Window & { electronAPI?: GelProjectSaveAPI }).electronAPI
       const savedNatively = Boolean(electronApi?.saveGelProject)
+      let saved = false
       if (electronApi?.saveGelProject) {
-        const saved = await electronApi.saveGelProject(fileName, await blob.arrayBuffer())
+        saved = await electronApi.saveGelProject(fileName, await blob.arrayBuffer())
         if (!saved) {
           setNotice({ kind: 'info', message: 'Project save canceled. Your labels are still open and the unsaved warning remains.' })
           return
         }
       } else {
         saveBlob(blob, fileName)
+        saved = true
+      }
+      const hasLaneAndBand = annotations.some(annotation => annotation.kind === 'lane')
+        && annotations.some(annotation => annotation.kind === 'band')
+      if (practice && hasLaneAndBand && saved) {
+        completePracticeMilestone(2)
       }
       updateDirty(false)
       setNotice({
@@ -183,12 +344,26 @@ export default function GelLabeler({ onBack }: GelLabelerProps) {
     setNotice(null)
     try {
       const blob = await renderLabeledPng(source, annotations)
-      saveBlob(blob, labeledPngName(source.fileName))
+      const fileName = labeledPngName(source.fileName)
+      const electronApi = (window as Window & { electronAPI?: GelProjectSaveAPI }).electronAPI
+      const downloaded = await downloadBlob(blob, fileName, practice, electronApi?.onPracticeDownload)
+      const hasLaneAndBand = annotations.some(annotation => annotation.kind === 'lane')
+        && annotations.some(annotation => annotation.kind === 'band')
+      if (practice && hasLaneAndBand && downloaded !== 'unconfirmed') {
+        completePracticeMilestone(3)
+      } else if (practice && downloaded === 'unconfirmed') {
+        setNotice({ kind: 'info', message: 'The PNG export has not been confirmed yet. Your practice step remains open.' })
+        return
+      }
       setNotice({
         kind: 'success',
-        message: dirtyRef.current
-          ? 'Labeled PNG downloaded at the original pixel size. The editable project still has unsaved changes.'
-          : 'Labeled PNG downloaded at the original pixel size.',
+        message: downloaded === 'started'
+          ? dirtyRef.current
+            ? 'Labeled PNG download started at the original pixel size. The editable project still has unsaved changes.'
+            : 'Labeled PNG download started at the original pixel size.'
+          : dirtyRef.current
+            ? 'Labeled PNG saved at the original pixel size. The editable project still has unsaved changes.'
+            : 'Labeled PNG saved at the original pixel size.',
       })
     } catch (error) {
       setNotice({ kind: 'error', message: error instanceof Error ? error.message : 'The labeled PNG could not be downloaded.' })
@@ -208,7 +383,35 @@ export default function GelLabeler({ onBack }: GelLabelerProps) {
       return
     }
     setPlacementMode(kind)
-    setNotice({ kind: 'info', message: `Click on the image to place a ${kind === 'lane' ? 'lane label' : 'band label'}.` })
+    setNotice({ kind: 'info', message: `Click the image to place a ${kind === 'lane' ? 'lane label' : 'band label'}, or press Enter or Space when the canvas is focused.` })
+  }
+
+  function createAnnotation(kind: AnnotationKind, x: number, y: number, keyboardPlacement = false): void {
+    if (busy || !source) return
+    if (annotations.length >= MAX_ANNOTATIONS) {
+      setNotice({ kind: 'error', message: `A project can contain up to ${MAX_ANNOTATIONS} labels.` })
+      setPlacementMode(null)
+      return
+    }
+    const number = annotations.filter(annotation => annotation.kind === kind).length + 1
+    const annotation: GelAnnotation = {
+      id: makeId(),
+      kind,
+      x,
+      y,
+      label: kind === 'lane' ? `Lane ${number}` : `Band ${number}`,
+      bandSize: '',
+      note: '',
+      color: kind === 'lane' ? 'yellow' : 'mint',
+    }
+    pendingAnnotationFocusRef.current = annotation.id
+    setAnnotations(current => [...current, annotation])
+    setSelectedId(annotation.id)
+    setPlacementMode(null)
+    updateDirty(true)
+    if (practice && kind === 'lane' && keyboardPlacement) completePracticeMilestone(0)
+    if (kind === 'band') completePracticeMilestone(1)
+    setNotice({ kind: 'info', message: `${annotation.label} placed. Use arrow keys to move it or edit its details.` })
   }
 
   function placeAnnotation(event: MouseEvent<HTMLDivElement>): void {
@@ -216,22 +419,14 @@ export default function GelLabeler({ onBack }: GelLabelerProps) {
     const bounds = event.currentTarget.getBoundingClientRect()
     const x = Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width))
     const y = Math.min(1, Math.max(0, (event.clientY - bounds.top) / bounds.height))
-    const number = annotations.filter(annotation => annotation.kind === placementMode).length + 1
-    const annotation: GelAnnotation = {
-      id: makeId(),
-      kind: placementMode,
-      x,
-      y,
-      label: placementMode === 'lane' ? `Lane ${number}` : `Band ${number}`,
-      bandSize: '',
-      note: '',
-      color: placementMode === 'lane' ? 'yellow' : 'mint',
-    }
-    setAnnotations(current => [...current, annotation])
-    setSelectedId(annotation.id)
-    setPlacementMode(null)
-    updateDirty(true)
-    setNotice({ kind: 'info', message: `${annotation.label} placed. Use the label editor to add details or adjust its position.` })
+    createAnnotation(placementMode, x, y)
+  }
+
+  function placeAnnotationByKeyboard(event: KeyboardEvent<HTMLDivElement>): void {
+    if (event.target !== event.currentTarget || !placementMode || busy) return
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    event.preventDefault()
+    createAnnotation(placementMode, 0.5, 0.5, true)
   }
 
   function updateAnnotation(id: string, changes: Partial<Omit<GelAnnotation, 'id'>>): void {
@@ -240,13 +435,17 @@ export default function GelLabeler({ onBack }: GelLabelerProps) {
     updateDirty(true)
   }
 
-  function nudgeAnnotation(id: string, horizontal: number, vertical: number): void {
+  function nudgeAnnotation(id: string, horizontal: number, vertical: number): boolean {
     const annotation = annotations.find(item => item.id === id)
-    if (!annotation) return
+    if (!annotation) return false
+    const x = Math.min(1, Math.max(0, annotation.x + horizontal))
+    const y = Math.min(1, Math.max(0, annotation.y + vertical))
+    if (x === annotation.x && y === annotation.y) return false
     updateAnnotation(id, {
-      x: Math.min(1, Math.max(0, annotation.x + horizontal)),
-      y: Math.min(1, Math.max(0, annotation.y + vertical)),
+      x,
+      y,
     })
+    return true
   }
 
   function removeAnnotation(id: string): void {
@@ -301,7 +500,8 @@ export default function GelLabeler({ onBack }: GelLabelerProps) {
       </header>
 
       <section className="gel-toolbar" aria-label="Image and project actions">
-        <div className="gel-toolbar-group">
+        {!practice && <div className="gel-toolbar-group">
+          {onStartPractice && <button className="gel-button gel-button-secondary" type="button" data-practice-anchor="gel-start-practice" onClick={onStartPractice}>Try practice lesson</button>}
           <input
             ref={imageInputRef}
             className="gel-file-input"
@@ -332,17 +532,18 @@ export default function GelLabeler({ onBack }: GelLabelerProps) {
           <button className="gel-button gel-button-secondary" type="button" onClick={() => projectInputRef.current?.click()} disabled={busy}>
             Open project
           </button>
-        </div>
-        <div className="gel-toolbar-group gel-toolbar-save">
-          <button className="gel-button gel-button-secondary" type="button" onClick={() => void handleSaveProject()} disabled={!source || busy}>
-            Save project
+        </div>}
+        <div className="gel-toolbar-group gel-toolbar-save" data-practice-anchor={practice ? 'gel-output-actions' : undefined}>
+          <button className="gel-button gel-button-secondary" type="button" data-practice-anchor={practice ? 'gel-save-project' : undefined} onClick={() => void handleSaveProject()} disabled={!source || busy}>
+            Save editable project
           </button>
-          <button className="gel-button gel-button-dark" type="button" onClick={() => void handleExportPng()} disabled={!source || busy}>
-            Download labeled PNG <span aria-hidden="true">↓</span>
+          <button className="gel-button gel-button-dark" type="button" data-practice-anchor={practice ? 'gel-export-png' : undefined} onClick={() => void handleExportPng()} disabled={!source || busy}>
+            Export labeled PNG <span aria-hidden="true">↓</span>
           </button>
         </div>
       </section>
 
+      {practice && <div className="gel-practice-banner" role="status"><strong>Practice mode</strong><span>This generated gel is fictional. Changes stay in this practice window.</span></div>}
       {notice && <div className={`gel-notice gel-notice-${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}>{notice.message}</div>}
 
       {!source ? (
@@ -366,7 +567,7 @@ export default function GelLabeler({ onBack }: GelLabelerProps) {
         </section>
       ) : (
         <div className="gel-workspace">
-          <section className="gel-canvas-panel" aria-labelledby="gel-image-title">
+          <section className="gel-canvas-panel" aria-labelledby="gel-image-title" data-practice-anchor={practice ? 'gel-sample' : undefined}>
             <div className="gel-panel-heading">
               <div>
                 <p className="gel-eyebrow">LABEL CANVAS</p>
@@ -380,8 +581,10 @@ export default function GelLabeler({ onBack }: GelLabelerProps) {
                 className={`gel-stage ${placementMode ? 'gel-stage-placement' : ''}`}
                 data-testid="gel-stage"
                 role="group"
-                aria-label={placementMode ? `Image canvas. Click to place ${placementMode === 'lane' ? 'a lane label' : 'a band label'}.` : `Original image canvas. ${source.width} by ${source.height} pixels.`}
+                tabIndex={placementMode ? 0 : -1}
+                aria-label={placementMode ? `Image canvas. Click to place ${placementMode === 'lane' ? 'a lane label' : 'a band label'}, or press Enter or Space to place at the center.` : `Original image canvas. ${source.width} by ${source.height} pixels.`}
                 onClick={placeAnnotation}
+                onKeyDown={placeAnnotationByKeyboard}
               >
                 <img className="gel-source-image" src={source.url} alt={`Original gel or blot image: ${source.fileName}`} draggable="false" />
                 {annotations.map(annotation => {
@@ -394,6 +597,8 @@ export default function GelLabeler({ onBack }: GelLabelerProps) {
                       key={annotation.id}
                       className={`gel-annotation ${selectedId === annotation.id ? 'gel-annotation-selected' : ''}`}
                       data-testid={selectedId === annotation.id ? 'gel-annotation' : undefined}
+                      data-annotation-id={annotation.id}
+                      data-practice-anchor={practice && selectedId === annotation.id ? 'gel-selected-label' : undefined}
                       type="button"
                       disabled={busy}
                       aria-pressed={selectedId === annotation.id}
@@ -440,6 +645,7 @@ export default function GelLabeler({ onBack }: GelLabelerProps) {
                   className={`gel-place-button ${placementMode === 'lane' ? 'gel-place-button-active' : ''}`}
                   type="button"
                   aria-label="Place lane label"
+                  data-practice-anchor={practice ? 'gel-place-lane' : undefined}
                   onClick={() => placementMode === 'lane' ? setPlacementMode(null) : addAnnotation('lane')}
                   disabled={!source || busy}
                   aria-pressed={placementMode === 'lane'}
@@ -448,6 +654,7 @@ export default function GelLabeler({ onBack }: GelLabelerProps) {
                   className={`gel-place-button ${placementMode === 'band' ? 'gel-place-button-active' : ''}`}
                   type="button"
                   aria-label="Place band label"
+                  data-practice-anchor={practice ? 'gel-place-band' : undefined}
                   onClick={() => placementMode === 'band' ? setPlacementMode(null) : addAnnotation('band')}
                   disabled={!source || busy}
                   aria-pressed={placementMode === 'band'}

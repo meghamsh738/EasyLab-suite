@@ -93,6 +93,9 @@
 .gel-notice-success { color: #245b49; border-color: #b7dace; background: #eef8f3; }
 .gel-notice-info { color: #315760; border-color: #c6dcdf; background: #f0f8f9; }
 .gel-notice-error { color: #883d35; border-color: #e8c3bd; background: #fff4f1; }
+.gel-practice-banner { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; padding: 9px 12px; margin: 0 0 13px; border: 1px solid #d9d2eb; border-radius: 6px; background: #f8f6fc; color: #514475; font-size: 12px; }
+.gel-practice-banner strong { font-weight: 600; }
+.gel-practice-banner span { color: #6f668b; }
 
 .gel-empty-panel {
   min-height: 425px;
@@ -119,7 +122,7 @@
 .gel-empty-copy > p:not(.gel-eyebrow) { max-width: 440px; margin: 0 0 22px; color: var(--gel-muted); font-size: 15px; line-height: 1.6; }
 .gel-limit-note { display: block; margin-top: 10px; color: #718187; font: 11px var(--font-mono); }
 
-.gel-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 330px); align-items: start; gap: 16px; }
+.gel-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 330px); align-items: start; gap: 16px; animation: gel-enter .2s ease-out both; }
 .gel-canvas-panel, .gel-inspector { min-width: 0; border: 1px solid var(--gel-border); border-radius: 8px; background: var(--gel-paper); box-shadow: 0 1px 2px #17343a08; }
 .gel-panel-heading { min-height: 70px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 17px; }
 .gel-panel-heading h2 { max-width: 52ch; margin: 4px 0 0; font-size: 14px; line-height: 1.35; font-weight: 600; overflow-wrap: anywhere; }
@@ -199,6 +202,8 @@
 .gel-local-note > span { color: #418576; font-size: 13px; }
 .gel-local-note p { margin: 0; color: #64787a; font-size: 10px; line-height: 1.5; }
 
+@keyframes gel-enter { from { opacity: .72; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
 @media (max-width: 1120px) {
   .gel-workspace { grid-template-columns: minmax(0, 1fr) minmax(270px, 300px); gap: 12px; }
   .gel-inspector > section { padding: 13px; }
@@ -242,5 +247,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gel-labeler *, .gel-labeler *::before, .gel-labeler *::after { scroll-behavior: auto !important; transition: none !important; }
+  .gel-labeler *, .gel-labeler *::before, .gel-labeler *::after { animation: none !important; scroll-behavior: auto !important; transition: none !important; }
 }

@@ -10,6 +10,8 @@ import breedingIcon from './assets/module-icons/breeding.svg'
 import ymazeIcon from './assets/module-icons/ymaze.svg'
 import gelIcon from './assets/module-icons/gel.svg'
 import inventoryIcon from './assets/module-icons/inventory.svg'
+import PracticeExperience, { type BuiltInPracticeId } from './PracticeExperience'
+import { BUILTIN_LESSONS } from './tools/practice-builtins'
 
 const GelLabeler = lazy(() => import('./tools/gel/GelLabeler'))
 const LabInventory = lazy(() => import('./tools/inventory/LabInventory'))
@@ -38,6 +40,11 @@ type ElectronAPI = {
   getSuiteInfo?: () => Promise<SuiteInfo>
   getAppInfo?: () => Promise<SuiteInfo>
   setZoomFactor?: (value: number) => Promise<number>
+  startPractice?: (toolId: ToolId) => Promise<void>
+  getPracticeTool?: () => Promise<string | null>
+  getCompletedPractice?: () => Promise<string[]>
+  completePractice?: () => Promise<void>
+  exitPractice?: () => Promise<void>
 }
 
 type BuiltInToolId = 'gel-labeler' | 'lab-inventory'
@@ -73,7 +80,7 @@ const MODULES: ModuleDefinition[] = [
     outputs: 'Notebook state, exports',
     accent: '#3156D4',
     icon: labNotebookIcon,
-    tags: ['Daily logs', 'Intake', 'Attachments'],
+    tags: ['Daily logs', 'Intake', 'Attachments', 'write experiment notes', 'attach files', 'review captured messages'],
   },
   {
     id: 'cdna',
@@ -85,7 +92,7 @@ const MODULES: ModuleDefinition[] = [
     outputs: 'Master mix table',
     accent: '#C77916',
     icon: cdnaIcon,
-    tags: ['Dilutions', 'Volumes', 'Export'],
+    tags: ['Dilutions', 'Volumes', 'Export', 'prepare cDNA', 'calculate RNA input', 'pipetting instructions'],
   },
   {
     id: 'qpcr-planner',
@@ -97,7 +104,7 @@ const MODULES: ModuleDefinition[] = [
     outputs: 'Reviewed plate layout, master mix and Analysis handoff',
     accent: '#088B74',
     icon: qpcrPlannerIcon,
-    tags: ['Layout', 'Controls', 'Overrides'],
+    tags: ['Layout', 'Controls', 'Overrides', 'place samples', 'plan qPCR plate', 'prepare master mix', 'handoff labels'],
   },
   {
     id: 'qpcr-analysis',
@@ -109,7 +116,7 @@ const MODULES: ModuleDefinition[] = [
     outputs: 'Plots, report',
     accent: '#B45309',
     icon: qpcrAnalysisIcon,
-    tags: ['Normalization', 'Plots', 'Report'],
+    tags: ['Normalization', 'Plots', 'Report', 'normalize Cq', 'compare groups', 'export figures'],
   },
   {
     id: 'elisa-analysis',
@@ -121,7 +128,7 @@ const MODULES: ModuleDefinition[] = [
     outputs: 'Concentrations',
     accent: '#7C3AED',
     icon: elisaIcon,
-    tags: ['Standards', 'QC', 'Quantification'],
+    tags: ['Standards', 'QC', 'Quantification', 'check ELISA standard curve', 'review absorbance', 'calculate sample concentration'],
   },
   {
     id: 'animal-pairing',
@@ -133,7 +140,7 @@ const MODULES: ModuleDefinition[] = [
     outputs: 'Cohort export',
     accent: '#2563EB',
     icon: animalPairingIcon,
-    tags: ['Cohorts', 'Genotypes', 'Excel'],
+    tags: ['Cohorts', 'Genotypes', 'Excel', 'balance animal groups', 'pair animals', 'match group sizes'],
   },
   {
     id: 'breeding',
@@ -145,7 +152,7 @@ const MODULES: ModuleDefinition[] = [
     outputs: 'Pair list',
     accent: '#168451',
     icon: breedingIcon,
-    tags: ['Breeding', 'Genes', 'Probability'],
+    tags: ['Breeding', 'Genes', 'Probability', 'choose breeding pairs', 'compare genotypes', 'offspring ratios'],
   },
   {
     id: 'ymaze',
@@ -157,7 +164,7 @@ const MODULES: ModuleDefinition[] = [
     outputs: 'CSV/Excel',
     accent: '#C0266A',
     icon: ymazeIcon,
-    tags: ['Schedule', 'Randomize', 'Export'],
+    tags: ['Schedule', 'Randomize', 'Export', 'create Y-maze schedule', 'assign arms', 'learning reversal'],
   },
 ]
 
@@ -172,7 +179,7 @@ const BUILT_IN_TOOLS: ModuleDefinition<BuiltInToolId>[] = [
     outputs: 'Labeled PNG, editable project',
     accent: '#6950a1',
     icon: gelIcon,
-    tags: ['Gels', 'Blots', 'Lanes', 'Annotations'],
+    tags: ['Gels', 'Blots', 'Lanes', 'Annotations', 'label a gel', 'label a blot', 'mark bands'],
   },
   {
     id: 'lab-inventory',
@@ -184,27 +191,55 @@ const BUILT_IN_TOOLS: ModuleDefinition<BuiltInToolId>[] = [
     outputs: 'Stock list and backup',
     accent: '#976016',
     icon: inventoryIcon,
-    tags: ['Reagents', 'Stock', 'Restock', 'Freezer'],
+    tags: ['Reagents', 'Stock', 'Restock', 'Freezer', 'find a reagent', 'check low stock', 'track lot and expiry'],
   },
 ]
 const TOOL_LIBRARY = [...MODULES, ...BUILT_IN_TOOLS]
 const isBuiltInTool = (id: ToolId): id is BuiltInToolId => id === 'gel-labeler' || id === 'lab-inventory'
+const isBuiltInPracticeId = (value: string | null): value is BuiltInPracticeId => value === 'gel-labeler' || value === 'lab-inventory'
+const isToolId = (value: string | null): value is ToolId => value !== null && TOOL_LIBRARY.some(tool => tool.id === value)
 
 const GROUPS: Array<'All' | ModuleGroup> = ['All', 'Notebook', 'Planning', 'Analysis', 'Colony', 'Behaviour', 'Supplies']
 const SUMMARIES: Record<ToolId, string> = {
-  labnotebook: 'Notes, attachments, and experiment records.',
-  cdna: 'RNA input, dilution and reaction recipes.',
-  'qpcr-planner': '96- and 384-well layouts and master mixes.',
-  'qpcr-analysis': 'Ct normalization, figures, and reports.',
-  'elisa-analysis': 'Standard curves and concentration analysis.',
-  'animal-pairing': 'Balanced cohorts from your colony data.',
-  breeding: 'Pair selection for target genotypes.',
-  ymaze: 'Balanced schedules and arm assignments.',
-  'gel-labeler': 'Lane and band labels for gel and blot images.',
-  'lab-inventory': 'Reagent and supply stock, lots, and locations.',
+  labnotebook: 'Write dated experiment notes, attach files, and review captured lab messages.',
+  cdna: 'Calculate RNA input, dilution volumes, reaction mixes, and pipetting instructions for cDNA prep.',
+  'qpcr-planner': 'Place samples and controls on 96- or 384-well plates, then review mixes and handoff labels.',
+  'qpcr-analysis': 'Review Ct data, choose reference sets, inspect sample-level results, and export figures or reports.',
+  'elisa-analysis': 'Review standards and plate readings, check the curve range, and inspect sample concentrations.',
+  'animal-pairing': 'Balance animal cohorts using the group sizes and matching rules you choose.',
+  breeding: 'Compare eligible breeder pairs, review genotype assumptions, and record selected pairs.',
+  ymaze: 'Create a balanced Y-maze schedule and review each animal’s assigned arms.',
+  'gel-labeler': 'Open a gel or blot image, place lane and band labels, then save an editable project or PNG.',
+  'lab-inventory': 'Find reagents and supplies by name, lot, and location; track low stock and expiry dates.',
+}
+const PRACTICE_LESSON_LABELS: Record<ToolId, string> = {
+  labnotebook: 'Create and revisit a lab note',
+  cdna: 'Choose a feasible RNA sample',
+  'qpcr-planner': 'Place and review a qPCR plate plan',
+  'qpcr-analysis': 'Choose a qPCR reference and compare groups',
+  'elisa-analysis': 'Find and report an out-of-range ELISA result',
+  'animal-pairing': 'Balance and constrain animal groups',
+  breeding: 'Review parentage before choosing a breeding pair',
+  ymaze: 'Save and review a Y-maze protocol',
+  'gel-labeler': BUILTIN_LESSONS['gel-labeler'].title,
+  'lab-inventory': BUILTIN_LESSONS['lab-inventory'].title,
+}
+const PRACTICE_LESSON_SUMMARIES: Record<ToolId, string> = {
+  labnotebook: 'Create a dated example entry, attach a sample image, then find it again.',
+  cdna: 'Check whether a sample can meet the input target and review its pipetting recipe.',
+  'qpcr-planner': 'Place samples and controls on a plate, then review the handoff.',
+  'qpcr-analysis': 'Choose a reference set, compare groups, and inspect sample-level results.',
+  'elisa-analysis': 'Review a standard curve, spot an out-of-range result, and prepare a report.',
+  'animal-pairing': 'Balance a fictional cohort and apply group-matching rules.',
+  breeding: 'Review parentage and genotype assumptions before selecting a pair.',
+  ymaze: 'Build a balanced schedule, then save and review the protocol.',
+  'gel-labeler': 'Add lane and band labels to a fictional gel and save both outputs.',
+  'lab-inventory': 'Use the sample stock, find it under Low stock, and download a backup.',
 }
 const VIEW_KEY = 'easylab.suite.library-view'
 const CATEGORY_KEY = 'easylab.next.library-category'
+const COMPLETED_PRACTICE_KEY = 'easylab.next.practice.completed'
+const FIRST_USE_CHOICE_KEY = 'easylab.next.practice-choice-seen'
 type LibraryView = { query: string; activeGroup: 'All' | ModuleGroup }
 const readView = (): LibraryView => {
   try {
@@ -217,17 +252,41 @@ const readView = (): LibraryView => {
   return { query: '', activeGroup: 'All' }
 }
 
-function DesktopNotice({ module, onClose }: { module: ModuleDefinition; onClose: () => void }) {
+function readBrowserCompletedLessons(): string[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(COMPLETED_PRACTICE_KEY) || '[]')
+    return Array.isArray(value) ? [...new Set(value.filter((id): id is string => isBuiltInPracticeId(id)))] : []
+  } catch {
+    return []
+  }
+}
+
+function saveBrowserCompletedLesson(id: BuiltInPracticeId): void {
+  const completed = new Set(readBrowserCompletedLessons())
+  completed.add(id)
+  localStorage.setItem(COMPLETED_PRACTICE_KEY, JSON.stringify([...completed]))
+}
+
+function hasSeenFirstUseChoice(): boolean {
+  try { return localStorage.getItem(FIRST_USE_CHOICE_KEY) === '1' }
+  catch { return true }
+}
+
+function rememberFirstUseChoice(): void {
+  try { localStorage.setItem(FIRST_USE_CHOICE_KEY, '1') } catch { /* This session still remembers the choice in component state. */ }
+}
+
+function DesktopNotice({ module, purpose, onClose, returnFocusTo }: { module: ModuleDefinition<ToolId>; purpose: 'open' | 'practice'; onClose: () => void; returnFocusTo: HTMLElement | null }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const dialog = dialogRef.current
-    const opener = document.activeElement
+    const opener = returnFocusTo ?? document.activeElement
     dialog?.showModal()
     return () => {
       dialog?.close()
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
     }
-  }, [])
+  }, [returnFocusTo])
   const close = () => { dialogRef.current?.close(); onClose() }
   return (
     <dialog ref={dialogRef} className="desktop-notice" aria-labelledby="notice-title" aria-describedby="notice-detail"
@@ -235,23 +294,34 @@ function DesktopNotice({ module, onClose }: { module: ModuleDefinition; onClose:
       onKeyDown={event => { if (event.key === 'Tab') { event.preventDefault(); dialogRef.current?.querySelector('button')?.focus() } }}
       onClick={event => { if (event.target === event.currentTarget) close() }}>
       <img src={module.icon} alt="" width="48" height="48" />
-      <h2 id="notice-title">Open in the desktop app</h2>
-      <p id="notice-detail">{module.name} runs inside Easylab Suite Next. Open the desktop app to use this tool with your local files.</p>
+      <h2 id="notice-title">{purpose === 'practice' ? 'Practise in the desktop app' : 'Open in the desktop app'}</h2>
+      <p id="notice-detail">{purpose === 'practice'
+        ? `${module.name} practice uses a separate local workspace. Open Easylab Suite Next on your computer to practise safely.`
+        : `${module.name} runs inside Easylab Suite Next. Open the desktop app to use this tool with your local files.`}</p>
       <button className="primary" onClick={close}>Got it</button>
     </dialog>
   )
 }
 
-function App() {
+function SuiteLauncher() {
   const electron = getElectronAPI()
   const [suiteInfo, setSuiteInfo] = useState<SuiteInfo | null>(null)
   const [errorMessage, setErrorMessage] = useState('')
   const [failedModule, setFailedModule] = useState<ModuleId | null>(null)
-  const [webNotice, setWebNotice] = useState<ModuleId | null>(null)
+  const [failedPractice, setFailedPractice] = useState<ToolId | null>(null)
+  const [webNotice, setWebNotice] = useState<ToolId | null>(null)
+  const [noticePurpose, setNoticePurpose] = useState<'open' | 'practice'>('open')
+  const noticeReturnFocus = useRef<HTMLElement | null>(null)
   const [builtInTool, setBuiltInTool] = useState<BuiltInToolId | null>(null)
   const returnFocus = useRef<BuiltInToolId | null>(null)
   const [{ query, activeGroup }, setView] = useState<LibraryView>(readView)
-  const [launchingModule, setLaunchingModule] = useState<ModuleId | null>(null)
+  const [launchingModule, setLaunchingModule] = useState<ToolId | null>(null)
+  const [startingPractice, setStartingPractice] = useState<ToolId | null>(null)
+  const [showFirstUseInvite, setShowFirstUseInvite] = useState(() => !hasSeenFirstUseChoice())
+  const [practicePickerOpen, setPracticePickerOpen] = useState(false)
+  const practicePickerTriggerRef = useRef<HTMLButtonElement>(null)
+  const wasPracticePickerOpen = useRef(false)
+  const [completedLessons, setCompletedLessons] = useState<Set<string>>(new Set())
   const searchRef = useRef<HTMLInputElement>(null)
   const launchingRef = useRef(false)
 
@@ -266,7 +336,31 @@ function App() {
     }
   }, [electron])
 
+  const loadCompletedLessons = useCallback(async () => {
+    try {
+      const values = electron?.getCompletedPractice
+        ? await electron.getCompletedPractice()
+        : readBrowserCompletedLessons()
+      setCompletedLessons(new Set(values.filter(id => isToolId(id))))
+    } catch {
+      setCompletedLessons(new Set(readBrowserCompletedLessons()))
+    }
+  }, [electron])
+
   useEffect(() => { void loadSuiteInfo() }, [loadSuiteInfo])
+  useEffect(() => {
+    void loadCompletedLessons()
+    const refresh = () => { void loadCompletedLessons() }
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === COMPLETED_PRACTICE_KEY) refresh()
+    }
+    window.addEventListener('focus', refresh)
+    window.addEventListener('storage', onStorage)
+    return () => {
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('storage', onStorage)
+    }
+  }, [loadCompletedLessons])
   useEffect(() => {
     try { sessionStorage.setItem(VIEW_KEY, JSON.stringify({ query, activeGroup })) } catch { /* Optional session state. */ }
     try { localStorage.setItem(CATEGORY_KEY, activeGroup) } catch { /* Optional display preference. */ }
@@ -288,20 +382,49 @@ function App() {
     returnFocus.current = null
   }, [builtInTool])
 
+  useEffect(() => {
+    if (practicePickerOpen) {
+      wasPracticePickerOpen.current = true
+      const firstLessonButton = document.querySelector<HTMLButtonElement>('[data-testid^="practice-lesson-start-"]')
+      if (firstLessonButton) firstLessonButton.focus()
+      else searchRef.current?.focus()
+    } else if (wasPracticePickerOpen.current) {
+      wasPracticePickerOpen.current = false
+      practicePickerTriggerRef.current?.focus()
+    }
+  }, [practicePickerOpen])
+
   const filteredModules = useMemo(() => {
     const term = query.trim().toLowerCase()
     return TOOL_LIBRARY.filter(module => (activeGroup === 'All' || module.group === activeGroup) &&
       [module.name, module.group, module.summary, SUMMARIES[module.id], module.workflow, module.inputs, module.outputs, ...module.tags].join(' ').toLowerCase().includes(term))
   }, [activeGroup, query])
 
-  const handleLaunch = async (moduleId: ToolId) => {
+  const filteredPracticeLessons = useMemo(() => {
+    const term = query.trim().toLowerCase()
+    return TOOL_LIBRARY.filter(module => [module.name, module.group, PRACTICE_LESSON_LABELS[module.id], PRACTICE_LESSON_SUMMARIES[module.id], SUMMARIES[module.id], ...module.tags]
+      .join(' ').toLowerCase().includes(term))
+  }, [query])
+
+  const openTool = async (moduleId: ToolId) => {
     if (launchingRef.current) return
+    rememberFirstUseChoice()
+    setShowFirstUseInvite(false)
+    setPracticePickerOpen(false)
+    setErrorMessage('')
+    setFailedModule(null)
+    setFailedPractice(null)
     if (isBuiltInTool(moduleId)) {
       returnFocus.current = moduleId
       setBuiltInTool(moduleId)
       return
     }
-    if (!electron) { setWebNotice(moduleId); return }
+    if (!electron) {
+      noticeReturnFocus.current = document.querySelector(`[data-testid="module-launch-${moduleId}"]`)
+      setNoticePurpose('open')
+      setWebNotice(moduleId)
+      return
+    }
     launchingRef.current = true
     setLaunchingModule(moduleId)
     setErrorMessage('')
@@ -317,11 +440,70 @@ function App() {
       setLaunchingModule(null)
     }
   }
+
+  const handleStartPractice = async (toolId: ToolId) => {
+    if (launchingRef.current) return
+    rememberFirstUseChoice()
+    setShowFirstUseInvite(false)
+    setPracticePickerOpen(false)
+    setErrorMessage('')
+    setFailedPractice(null)
+    setFailedModule(null)
+    if (electron) {
+      if (!electron.startPractice) {
+        setFailedPractice(toolId)
+        setErrorMessage('Practice mode is not available in this desktop build yet.')
+        return
+      }
+      launchingRef.current = true
+      setStartingPractice(toolId)
+      try {
+        await electron.startPractice(toolId)
+      } catch (err) {
+        setFailedPractice(toolId)
+        setErrorMessage(err instanceof Error ? err.message : 'Unable to start practice. Please try again.')
+      } finally {
+        launchingRef.current = false
+        setStartingPractice(null)
+      }
+      return
+    }
+    if (!isBuiltInTool(toolId)) {
+      const rowPracticeButton = document.querySelector<HTMLElement>(`[data-testid="module-practice-${toolId}"]`)
+      const activeElement = document.activeElement
+      noticeReturnFocus.current = activeElement instanceof HTMLElement && activeElement.closest('#practice-picker')
+        ? practicePickerTriggerRef.current
+        : rowPracticeButton ?? practicePickerTriggerRef.current
+      setNoticePurpose('practice')
+      setWebNotice(toolId)
+      return
+    }
+    const practiceUrl = new URL(window.location.href)
+    practiceUrl.searchParams.set('practice', toolId)
+    const practiceWindow = window.open(practiceUrl.toString(), '_blank', 'popup,width=1420,height=980,resizable=yes,scrollbars=yes')
+    if (!practiceWindow) {
+      setFailedPractice(toolId)
+      setErrorMessage('Your browser blocked the practice window. Allow pop-ups for this page, then try again.')
+      return
+    }
+    practiceWindow.opener = null
+    practiceWindow.focus()
+  }
+
   const handlePrewarm = (moduleId: ToolId) => {
     if (isBuiltInTool(moduleId) || !electron?.prewarmModule || launchingRef.current) return
     void electron.prewarmModule(moduleId).catch(() => { /* Opening the tool reports startup failures. */ })
   }
-  const activeNotice = MODULES.find(module => module.id === webNotice)
+  const openPracticePicker = () => {
+    rememberFirstUseChoice()
+    setShowFirstUseInvite(false)
+    setPracticePickerOpen(true)
+  }
+  const dismissFirstUseInvite = () => {
+    rememberFirstUseChoice()
+    setShowFirstUseInvite(false)
+  }
+  const activeNotice = TOOL_LIBRARY.find(module => module.id === webNotice)
   const resetView = () => { setView({ query: '', activeGroup: 'All' }); searchRef.current?.focus() }
 
   if (builtInTool) {
@@ -329,7 +511,7 @@ function App() {
     return (
       <div className="built-in-tool-workspace">
         <Suspense fallback={<p className="launch-status" role="status">Opening tool…</p>}>
-          <Tool onBack={() => setBuiltInTool(null)} />
+          <Tool onBack={() => setBuiltInTool(null)} onStartPractice={() => void handleStartPractice(builtInTool)} />
         </Suspense>
       </div>
     )
@@ -344,7 +526,11 @@ function App() {
         <nav className="rail-nav" aria-label="Tool categories">
           {GROUPS.map(group => (
             <button key={group} type="button" aria-pressed={activeGroup === group}
-              onClick={() => setView(view => ({ ...view, activeGroup: group }))}>
+              onClick={() => {
+                if (practicePickerOpen) wasPracticePickerOpen.current = false
+                setPracticePickerOpen(false)
+                setView(view => ({ ...view, activeGroup: group }))
+              }}>
               <span>{group === 'All' ? 'All tools' : group}</span>
               <span className="nav-count">{group === 'All' ? TOOL_LIBRARY.length : TOOL_LIBRARY.filter(module => module.group === group).length}</span>
             </button>
@@ -360,49 +546,149 @@ function App() {
       <main className="suite-workspace" id="tool-library" tabIndex={-1}>
         <header className="suite-header">
           <h2>Your lab workspace</h2>
-          <p>Plan experiments, work with your data, and keep a clear record.</p>
+          <p>Find the next task, choose a tool, and see what it can do before opening your work.</p>
         </header>
+        {showFirstUseInvite && <section className="first-use-invite" data-testid="first-use-practice-invite" aria-labelledby="first-use-invite-title">
+          <div><p className="first-use-invite-kicker">NEW TO EASYLAB?</p><h2 id="first-use-invite-title">Try a practice lesson or start your own work</h2><p>Practice lessons use fictional examples. You can open a lesson at any time from the tool list.</p></div>
+          <div className="first-use-invite-actions">
+            <button type="button" className="first-use-practice" onClick={openPracticePicker}>Practise with an example</button>
+            <button type="button" className="first-use-work" onClick={dismissFirstUseInvite}>Start my work</button>
+          </div>
+        </section>}
         <div className="search-row" role="search">
-          <label htmlFor="module-search" className="sr-only">Search tools or workflows</label>
+          <label htmlFor="module-search" className="sr-only">Search tools and tasks</label>
           <input id="module-search" ref={searchRef} type="search" value={query} autoComplete="off"
-            placeholder="Search tools or workflows" onChange={event => setView(view => ({ ...view, query: event.target.value }))} />
+            placeholder="Search by task, tool, or workflow" onChange={event => setView(view => ({ ...view, query: event.target.value }))} />
           {query ? <button className="clear-search" aria-label="Clear search" onClick={() => { setView(view => ({ ...view, query: '' })); searchRef.current?.focus() }}>Clear</button>
             : <kbd aria-hidden="true">⌘ / Ctrl K</kbd>}
         </div>
 
         {errorMessage && <div className="suite-banner error" role="alert" data-testid="suite-error">
-          <div><strong>{failedModule ? 'Tool could not open' : 'Suite information unavailable'}</strong><p>{errorMessage}</p></div>
-          <button onClick={() => failedModule ? void handleLaunch(failedModule) : void loadSuiteInfo()}>Try again</button>
+          <div><strong>{failedPractice ? 'Practice could not open' : failedModule ? 'Tool could not open' : 'Suite information unavailable'}</strong><p>{errorMessage}</p></div>
+          <button onClick={() => failedPractice ? void handleStartPractice(failedPractice) : failedModule ? void openTool(failedModule) : void loadSuiteInfo()}>Try again</button>
         </div>}
-        {launchingModule && <p className="launch-status" role="status">Opening {MODULES.find(module => module.id === launchingModule)?.name}…</p>}
+        {launchingModule && <p className="launch-status" role="status">Opening {TOOL_LIBRARY.find(module => module.id === launchingModule)?.name}…</p>}
+        {startingPractice && <p className="launch-status" role="status">Opening a separate practice window for {TOOL_LIBRARY.find(module => module.id === startingPractice)?.name}…</p>}
 
-        <div className="library-heading">
-          <h2>{query.trim() ? 'Search results' : activeGroup === 'All' ? 'All tools' : activeGroup}</h2>
-          <p role="status">{filteredModules.length} {filteredModules.length === 1 ? 'tool' : 'tools'}{query.trim() ? ` matching “${query.trim()}”` : ''}</p>
-        </div>
-        <section className="module-library" aria-label="Suite modules" aria-busy={Boolean(launchingModule)}>
-          {filteredModules.map(module => (
-            <article className="module-row" key={module.id} data-testid={`module-card-${module.id}`}>
-              <img className="module-icon" src={module.icon} alt="" width="44" height="44" />
-              <h3>{module.name}</h3>
-              <p className="module-summary">{SUMMARIES[module.id]}</p>
-              <span className="module-group">{module.group}</span>
-              <button className="primary" data-testid={`module-launch-${module.id}`} aria-label={`Open ${module.name}`}
-                onMouseEnter={() => handlePrewarm(module.id)} onFocus={() => handlePrewarm(module.id)}
-                onClick={() => void handleLaunch(module.id)} disabled={Boolean(launchingModule)}>
-                {launchingModule === module.id ? 'Opening…' : 'Open'}
-              </button>
-            </article>
-          ))}
-          {filteredModules.length === 0 && <div className="empty" data-testid="suite-empty">
-            <h3>No matching tools</h3><p>Try a tool name, a workflow, or another category.</p>
-            <button className="primary" onClick={resetView}>Show all tools</button>
-          </div>}
-        </section>
+        {practicePickerOpen ? <section className="practice-picker" id="practice-picker" data-testid="practice-picker" aria-labelledby="practice-picker-title" aria-busy={Boolean(startingPractice)}>
+          <div className="practice-picker-heading">
+            <div><p className="practice-picker-kicker">FICTIONAL EXAMPLES</p><h2 id="practice-picker-title">Choose a practice lesson</h2><p>Each lesson uses sample information kept separate from your normal workspace.</p><p className="practice-picker-count" role="status">{filteredPracticeLessons.length} of {TOOL_LIBRARY.length} lessons</p></div>
+            <button type="button" className="practice-picker-close" onClick={() => setPracticePickerOpen(false)}>Close</button>
+          </div>
+          <div className="practice-picker-list">
+            {filteredPracticeLessons.map(module => (
+              <article className="practice-picker-row" key={module.id} data-testid={`practice-lesson-${module.id}`}>
+                <img src={module.icon} alt="" width="38" height="38" />
+                <div className="practice-picker-copy"><p>{module.name} · {module.group}</p><h3>{PRACTICE_LESSON_LABELS[module.id]}</h3><span>{PRACTICE_LESSON_SUMMARIES[module.id]}</span></div>
+                {completedLessons.has(module.id) && <span className="practice-complete-badge">Practice complete</span>}
+                <button type="button" className="practice-picker-start" data-testid={`practice-lesson-start-${module.id}`}
+                  aria-label={`Practice: ${PRACTICE_LESSON_LABELS[module.id]}`}
+                  disabled={Boolean(startingPractice)} onClick={() => void handleStartPractice(module.id)}>
+                  {startingPractice === module.id ? 'Opening…' : 'Practice'}
+                </button>
+              </article>
+            ))}
+            {filteredPracticeLessons.length === 0 && <div className="practice-picker-empty" role="status">
+              <h3>No matching practice lessons</h3><p>Try another task, tool name, or category.</p>
+              <button type="button" className="practice-picker-close" onClick={() => { setView(view => ({ ...view, query: '' })); searchRef.current?.focus() }}>Clear search</button>
+            </div>}
+          </div>
+        </section> : <>
+          <div className="library-heading">
+            <h2>{query.trim() ? 'Search results' : activeGroup === 'All' ? 'All tools' : activeGroup}</h2>
+            <p role="status">{filteredModules.length} {filteredModules.length === 1 ? 'tool' : 'tools'}{query.trim() ? ` matching “${query.trim()}”` : ''}</p>
+            <button ref={practicePickerTriggerRef} type="button" className="practice-picker-trigger" onClick={openPracticePicker}>Practice lessons</button>
+          </div>
+          <section className="module-library" aria-label="Suite tools" aria-busy={Boolean(launchingModule || startingPractice)}>
+            {filteredModules.map(module => (
+              <article className="module-row" key={module.id} data-testid={`module-card-${module.id}`}>
+                <img className="module-icon" src={module.icon} alt="" width="44" height="44" />
+                <h3>{module.name}</h3>
+                <p className="module-summary">{SUMMARIES[module.id]}</p>
+                <span className="module-group">{module.group}</span>
+                <div className="module-actions">
+                  {completedLessons.has(module.id) && <span className="practice-complete-badge">Practice complete</span>}
+                  <button className="primary" data-testid={`module-launch-${module.id}`} aria-label={`Open ${module.name}`}
+                    onMouseEnter={() => handlePrewarm(module.id)} onFocus={() => handlePrewarm(module.id)}
+                    onClick={() => void openTool(module.id)} disabled={Boolean(launchingModule || startingPractice)}>
+                    {launchingModule === module.id ? 'Opening…' : 'Open'}
+                  </button>
+                  <button className="practice-picker-button" data-testid={`module-practice-${module.id}`} aria-label={`Practice: ${PRACTICE_LESSON_LABELS[module.id]}`}
+                    onClick={() => void handleStartPractice(module.id)} disabled={Boolean(launchingModule || startingPractice)}>
+                    {startingPractice === module.id ? 'Opening…' : 'Practice'}
+                  </button>
+                </div>
+              </article>
+            ))}
+            {filteredModules.length === 0 && <div className="empty" data-testid="suite-empty">
+              <h3>No matching tools</h3><p>Try a tool name, a workflow, or another category.</p>
+              <button className="primary" onClick={resetView}>Show all tools</button>
+            </div>}
+          </section>
+        </>}
       </main>
-      {activeNotice && <DesktopNotice module={activeNotice} onClose={() => setWebNotice(null)} />}
+      {activeNotice && <DesktopNotice module={activeNotice} purpose={noticePurpose} returnFocusTo={noticeReturnFocus.current} onClose={() => setWebNotice(null)} />}
     </div>
   )
+}
+
+function App() {
+  const electron = getElectronAPI()
+  const hasPracticeLookup = typeof electron?.getPracticeTool === 'function'
+  const queryPracticeId = new URLSearchParams(window.location.search).get('practice')
+  const [practiceId, setPracticeId] = useState<BuiltInPracticeId | null>(() =>
+    !hasPracticeLookup && isBuiltInPracticeId(queryPracticeId) ? queryPracticeId : null)
+  const [practiceRouteReady, setPracticeRouteReady] = useState(!hasPracticeLookup)
+
+  useEffect(() => {
+    if (!electron?.getPracticeTool) return
+    let active = true
+    void electron.getPracticeTool().then(value => {
+      if (active) setPracticeId(isBuiltInPracticeId(value) ? value : null)
+    }).catch(() => {
+      if (active) setPracticeId(null)
+    }).finally(() => {
+      if (active) setPracticeRouteReady(true)
+    })
+    return () => { active = false }
+  }, [electron])
+
+  if (!practiceRouteReady) return <p className="launch-status" role="status">Opening practice…</p>
+  if (!practiceId) return <SuiteLauncher />
+
+  const Tool = practiceId === 'gel-labeler' ? GelLabeler : LabInventory
+  const exitPractice = () => {
+    if (electron?.exitPractice) {
+      void electron.exitPractice()
+      return
+    }
+    const url = new URL(window.location.href)
+    url.searchParams.delete('practice')
+    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
+    setPracticeId(null)
+  }
+  const completePractice = async () => {
+    if (electron) {
+      if (!electron.completePractice) throw new Error('Practice completion is not available in this desktop build yet.')
+      await electron.completePractice()
+      return
+    }
+    saveBrowserCompletedLesson(practiceId)
+  }
+  const replayPractice = async () => {
+    if (!electron) return false
+    if (!electron.startPractice) throw new Error('A fresh practice window could not be opened.')
+    await electron.startPractice(practiceId)
+    return true
+  }
+
+  return <PracticeExperience
+    id={practiceId}
+    Tool={Tool}
+    onExit={exitPractice}
+    onComplete={completePractice}
+    onReplay={replayPractice}
+  />
 }
 
 export default App

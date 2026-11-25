@@ -13,7 +13,7 @@ test('Gel Labeler annotates an imported copy and reopens its editable project', 
   await page.getByTestId('gel-stage').click({ position: { x: 40, y: 30 } })
   await page.getByLabel('Label name', { exact: true }).fill('Sample A')
   const pngDownload = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Download labeled PNG', exact: true }).click()
+  await page.getByRole('button', { name: 'Export labeled PNG', exact: true }).click()
   const png = await readFile((await (await pngDownload).path())!)
   expect(png.subarray(0, 8)).toEqual(gelImage.subarray(0, 8))
   expect(png).not.toEqual(gelImage)
@@ -21,7 +21,7 @@ test('Gel Labeler annotates an imported copy and reopens its editable project', 
   await page.getByRole('button', { name: 'Back to tools', exact: true }).click()
   await expect(page.getByLabel('Label name', { exact: true })).toHaveValue('Sample A')
   const projectDownload = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Save project', exact: true }).click()
+  await page.getByRole('button', { name: 'Save editable project', exact: true }).click()
   const project = await readFile((await (await projectDownload).path())!)
   const savedImage = JSON.parse(project.toString()).source.dataUrl.split(',')[1]
   expect(Buffer.from(savedImage, 'base64')).toEqual(gelImage)
@@ -88,7 +88,7 @@ test('Lab Inventory keeps stock changes and restores a portable backup', async (
   expect(csv).toContain('Fictional buffer')
   expect(csv).toContain('Fridge B')
   const backupDownload = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Download JSON backup', exact: true }).click()
+  await page.getByRole('button', { name: 'Back up inventory', exact: true }).click()
   const backup = await readFile((await (await backupDownload).path())!)
   const saved = JSON.parse(backup.toString())
   expect(saved.items).toHaveLength(1)
@@ -108,4 +108,85 @@ test('Lab Inventory keeps stock changes and restores a portable backup', async (
   } finally {
     await restored.close()
   }
+})
+
+test('built-in practice lessons export real downloads in a browser', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Open Gel Labeler', exact: true }).click()
+  const gelPopupPromise = page.waitForEvent('popup')
+  await page.getByRole('button', { name: 'Try practice lesson', exact: true }).click()
+  const gel = await gelPopupPromise
+  await expect(gel.getByText('Practice mode', { exact: true })).toBeVisible()
+  await expect(gel.locator('.practice-current-step h2')).toContainText('Add a lane label with the keyboard')
+  await gel.getByRole('button', { name: 'Place lane label', exact: true }).click()
+  await gel.getByTestId('gel-stage').press('Enter')
+  await expect(gel.locator('.practice-current-step h2')).toContainText('Add a band label')
+  await gel.getByRole('button', { name: 'Place band label', exact: true }).click()
+  await gel.getByTestId('gel-stage').press('Space')
+  await expect(gel.locator('.practice-current-step h2')).toContainText('Save the editable project')
+
+  const projectDownloadPromise = gel.waitForEvent('download')
+  await gel.getByRole('button', { name: 'Save editable project', exact: true }).click()
+  const projectDownload = await projectDownloadPromise
+  const project = JSON.parse((await readFile((await projectDownload.path())!)).toString())
+  expect(project.format).toBe('easylab-gel-labeler')
+  expect(project.annotations.map((annotation: { kind: string }) => annotation.kind)).toEqual(expect.arrayContaining(['lane', 'band']))
+  await expect(gel.locator('.practice-current-step h2')).toContainText('Export a labeled PNG')
+
+  const pngDownloadPromise = gel.waitForEvent('download')
+  await gel.getByRole('button', { name: 'Export labeled PNG', exact: false }).click()
+  const pngDownload = await pngDownloadPromise
+  const png = await readFile((await pngDownload.path())!)
+  expect(png.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+  await expect(gel.locator('.practice-finished h2')).toHaveText('Practice complete')
+  await expect(gel.getByRole('status').filter({ hasText: 'Labeled PNG download started' })).toBeVisible()
+  await gel.close()
+
+  await page.getByRole('button', { name: 'Back to tools', exact: true }).click()
+  const now = new Date().toISOString()
+  const savedInventory = {
+    format: 'easylab-lab-inventory',
+    version: 1,
+    items: [{
+      id: 'normal-inventory-preserved', name: 'Saved lab buffer', category: 'Reagent', location: 'Shelf A',
+      lot: '', unit: 'mL', amount: 12, reorderPoint: 2, expiry: '', notes: 'Existing work stays here.',
+      archived: false, createdAt: now, updatedAt: now,
+    }],
+    history: [],
+  }
+  await page.evaluate(value => localStorage.setItem('easylab.next.lab-inventory.v1', JSON.stringify(value)), savedInventory)
+  await page.getByRole('button', { name: 'Open Lab Inventory', exact: true }).click()
+  await expect(page.getByRole('article', { name: 'Saved lab buffer, 12 mL' })).toBeVisible()
+
+  const inventoryPopupPromise = page.waitForEvent('popup')
+  await page.getByRole('button', { name: 'Try practice lesson', exact: true }).click()
+  const inventory = await inventoryPopupPromise
+  await expect(inventory.locator('[data-practice-anchor="inventory-practice-item"]')).toContainText('50 mL')
+  await expect(inventory.locator('.practice-current-step h2')).toContainText('Use 40 mL from Practice PBS')
+  const practiceItem = inventory.locator('[data-practice-anchor="inventory-practice-item"]')
+  await practiceItem.getByRole('button', { name: 'Use', exact: true }).click()
+  const adjustment = inventory.getByTestId('inventory-dialog')
+  await adjustment.getByTestId('inventory-adjust-amount').fill('40')
+  await adjustment.getByRole('button', { name: 'Save stock change', exact: true }).click()
+  await expect(inventory.locator('.practice-current-step h2')).toContainText('Filter the inventory list to Low stock')
+  await expect(practiceItem).toContainText('10 mL')
+  await expect(practiceItem.getByText('Low stock', { exact: true })).toBeVisible()
+  await inventory.locator('[data-practice-anchor="inventory-low-filter"]').click()
+  await expect(inventory.locator('.practice-current-step h2')).toContainText('Download a restorable JSON backup')
+
+  const backupDownloadPromise = inventory.waitForEvent('download')
+  await inventory.getByRole('button', { name: 'Back up inventory', exact: true }).click()
+  const backupDownload = await backupDownloadPromise
+  const backup = JSON.parse((await readFile((await backupDownload.path())!)).toString())
+  expect(backup.format).toBe('easylab-lab-inventory')
+  expect(backup.items).toHaveLength(1)
+  expect(backup.items[0]).toMatchObject({ name: 'Practice PBS (1×)', amount: 10, reorderPoint: 10 })
+  expect(backup.history.map((event: { action: string; amountAfter: number | null }) => event.action === 'used' && event.amountAfter === 10)).toContain(true)
+  await expect(inventory.locator('.practice-finished h2')).toHaveText('Practice complete')
+  await expect(inventory.getByRole('status').filter({ hasText: 'Practice backup download started' })).toBeVisible()
+  await inventory.close()
+
+  const unchanged = await page.evaluate(() => localStorage.getItem('easylab.next.lab-inventory.v1'))
+  expect(JSON.parse(unchanged!)).toEqual(savedInventory)
+  await expect(page.getByRole('article', { name: 'Saved lab buffer, 12 mL' })).toBeVisible()
 })

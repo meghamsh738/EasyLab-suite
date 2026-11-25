@@ -61,8 +61,13 @@ type ItemDraft = {
 }
 
 type ImportMode = 'merge' | 'replace'
+type DownloadOutcome = 'completed' | 'started' | 'unconfirmed'
+type PracticeDownloadAPI = {
+  onPracticeDownload?: (callback: (fileName: string) => void) => () => void
+}
 
 const EMPTY_SNAPSHOT: InventorySnapshot = { items: [], history: [] }
+const PRACTICE_PBS_ID = 'practice-pbs-1x'
 const CATEGORIES = ['Reagent', 'Consumable', 'Equipment', 'Buffer', 'Antibody', 'Other']
 const FILTERS: Array<{ key: FilterKey; label: string }> = [
   { key: 'all', label: 'All items' },
@@ -190,7 +195,7 @@ function escapeCsv(value: string | number): string {
   return `"${safe.replaceAll('"', '""')}"`
 }
 
-function downloadFile(name: string, content: string, type: string): void {
+function beginDownload(name: string, content: string, type: string): void {
   const blob = new Blob([content], { type })
   const href = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
@@ -198,6 +203,64 @@ function downloadFile(name: string, content: string, type: string): void {
   anchor.download = name
   anchor.click()
   window.setTimeout(() => URL.revokeObjectURL(href), 1000)
+}
+
+function practiceDownloadNameMatches(requestedName: string, completedName: string): boolean {
+  const completedLeaf = completedName.split(/[\\/]/).pop() ?? ''
+  const expectedNames = /^practice[-_ ]/i.test(requestedName) ? [requestedName] : [requestedName, `Practice-${requestedName}`]
+  return expectedNames.some(expectedName => {
+    const expectedExtensionStart = expectedName.lastIndexOf('.')
+    const completedExtensionStart = completedLeaf.lastIndexOf('.')
+    const expectedExtension = expectedExtensionStart > 0 ? expectedName.slice(expectedExtensionStart) : ''
+    const completedExtension = completedExtensionStart > 0 ? completedLeaf.slice(completedExtensionStart) : ''
+    if (expectedExtension.toLocaleLowerCase() !== completedExtension.toLocaleLowerCase()) return false
+
+    const expectedStem = expectedExtensionStart > 0 ? expectedName.slice(0, expectedExtensionStart) : expectedName
+    const completedStem = completedExtensionStart > 0 ? completedLeaf.slice(0, completedExtensionStart) : completedLeaf
+    if (completedStem.toLocaleLowerCase() === expectedStem.toLocaleLowerCase()) return true
+    if (!completedStem.toLocaleLowerCase().startsWith(`${expectedStem} (`.toLocaleLowerCase())) return false
+    return /^ \(\d+\)$/i.test(completedStem.slice(expectedStem.length))
+  })
+}
+
+function downloadFile(
+  name: string,
+  content: string,
+  type: string,
+  practice = false,
+  onPracticeDownload?: PracticeDownloadAPI['onPracticeDownload'],
+): Promise<DownloadOutcome> {
+  if (!practice) {
+    beginDownload(name, content, type)
+    return Promise.resolve('started')
+  }
+
+  if (!onPracticeDownload) {
+    beginDownload(name, content, type)
+    return Promise.resolve('started')
+  }
+
+  return new Promise(resolve => {
+    let unsubscribe = () => {}
+    let settled = false
+    let timeout: number | null = null
+    const finish = (outcome: DownloadOutcome) => {
+      if (settled) return
+      settled = true
+      if (timeout !== null) window.clearTimeout(timeout)
+      unsubscribe()
+      resolve(outcome)
+    }
+    timeout = window.setTimeout(() => finish('unconfirmed'), 60_000)
+    try {
+      unsubscribe = onPracticeDownload(file => {
+        if (practiceDownloadNameMatches(name, file)) finish('completed')
+      })
+      beginDownload(name, content, type)
+    } catch {
+      finish('unconfirmed')
+    }
+  })
 }
 
 function itemKey(item: Pick<InventoryItem, 'name' | 'lot' | 'location'>): string {
@@ -265,13 +328,38 @@ function formatQuantity(value: number): string {
   return new Intl.NumberFormat(undefined, { maximumSignificantDigits: 12 }).format(value)
 }
 
+function makePracticeSnapshot(): InventorySnapshot {
+  const now = new Date().toISOString()
+  const item: InventoryItem = {
+    id: PRACTICE_PBS_ID,
+    name: 'Practice PBS (1×)',
+    category: 'Reagent',
+    location: 'Practice · demo shelf',
+    lot: 'DEMO-001',
+    unit: 'mL',
+    amount: 50,
+    reorderPoint: 10,
+    expiry: '2027-10-01',
+    notes: 'Fictional training item only.',
+    archived: false,
+    createdAt: now,
+    updatedAt: now,
+  }
+  return {
+    items: [item],
+    history: [makeEvent(item, 'created', item.amount, 'Fictional practice item loaded.', now)],
+  }
+}
+
 function localTimestamp(value: string): string {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 }
 
-export default function LabInventory({ onBack }: { onBack: () => void }) {
-  const [snapshot, setSnapshot] = useState<InventorySnapshot>(EMPTY_SNAPSHOT)
-  const [storageStatus, setStorageStatus] = useState<StorageStatus>('loading')
+type LabInventoryProps = { onBack: () => void; onStartPractice?: () => void; practice?: boolean }
+
+export default function LabInventory({ onBack, onStartPractice, practice = false }: LabInventoryProps) {
+  const [snapshot, setSnapshot] = useState<InventorySnapshot>(() => practice ? makePracticeSnapshot() : EMPTY_SNAPSHOT)
+  const [storageStatus, setStorageStatus] = useState<StorageStatus>(() => practice ? 'ready' : 'loading')
   const [storageMessage, setStorageMessage] = useState('')
   const [recoveryText, setRecoveryText] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -284,13 +372,35 @@ export default function LabInventory({ onBack }: { onBack: () => void }) {
   const [importMode, setImportMode] = useState<ImportMode>('merge')
   const [recoveryAcknowledged, setRecoveryAcknowledged] = useState(false)
   const [importError, setImportError] = useState('')
+  const [practiceExportNotice, setPracticeExportNotice] = useState('')
   const [showAllHistory, setShowAllHistory] = useState(false)
   const lastSavedRef = useRef<InventorySnapshot>(EMPTY_SNAPSHOT)
   const lastSavedRawRef = useRef<string | null | undefined>(undefined)
+  const skipNextPersistenceRef = useRef(false)
   const modalRef = useRef<HTMLDialogElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const practiceMilestonesRef = useRef(new Set<number>())
+  const lastPracticeStepRef = useRef(-1)
+
+  const completePracticeMilestone = useCallback((milestone: 0 | 1 | 2 | 3) => {
+    if (!practice) return
+    practiceMilestonesRef.current.add(milestone)
+    while (practiceMilestonesRef.current.has(lastPracticeStepRef.current + 1)) {
+      const step = lastPracticeStepRef.current + 1
+      lastPracticeStepRef.current = step
+      window.dispatchEvent(new CustomEvent('easylab-practice-progress', { detail: { id: 'lab-inventory', step } }))
+    }
+  }, [practice])
 
   const readInventory = useCallback(() => {
+    if (practice) {
+      setSnapshot(makePracticeSnapshot())
+      setRecoveryText(null)
+      setStorageMessage('')
+      setStorageStatus('ready')
+      return
+    }
+    skipNextPersistenceRef.current = true
     try {
       const saved = localStorage.getItem(STORAGE_KEY)
       lastSavedRawRef.current = saved
@@ -319,11 +429,12 @@ export default function LabInventory({ onBack }: { onBack: () => void }) {
       setStorageMessage('This browser could not read local storage. Your saved inventory has not been changed.')
       setStorageStatus('read-error')
     }
-  }, [])
+  }, [practice])
 
   useEffect(() => { readInventory() }, [readInventory])
 
   useEffect(() => {
+    if (practice) return
     const detectOtherWindowChange = (event: StorageEvent) => {
       if (event.key !== STORAGE_KEY) return
       setStorageMessage('Inventory changed in another Suite window. This window has stopped editing so it does not overwrite newer stock. Reload the latest saved inventory to continue.')
@@ -331,10 +442,15 @@ export default function LabInventory({ onBack }: { onBack: () => void }) {
     }
     window.addEventListener('storage', detectOtherWindowChange)
     return () => window.removeEventListener('storage', detectOtherWindowChange)
-  }, [])
+  }, [practice])
 
   useEffect(() => {
+    if (practice) return
     if (storageStatus !== 'ready') return
+    if (skipNextPersistenceRef.current) {
+      skipNextPersistenceRef.current = false
+      return
+    }
     if (snapshot === lastSavedRef.current) return
     try {
       const saved = localStorage.getItem(STORAGE_KEY)
@@ -353,7 +469,7 @@ export default function LabInventory({ onBack }: { onBack: () => void }) {
       setStorageMessage('The browser could not save this change. Editing is paused and the last saved inventory is still available.')
       setStorageStatus('write-error')
     }
-  }, [snapshot, storageStatus])
+  }, [snapshot, storageStatus, practice])
 
   useEffect(() => {
     const modal = modalRef.current
@@ -387,6 +503,13 @@ export default function LabInventory({ onBack }: { onBack: () => void }) {
       })
       .sort((a, b) => a.name.localeCompare(b.name))
   }, [filter, query, snapshot.items])
+
+  useEffect(() => {
+    if (practice && lastPracticeStepRef.current >= 0 && filter === 'low'
+      && visibleItems.some(item => item.id === PRACTICE_PBS_ID)) {
+      completePracticeMilestone(1)
+    }
+  }, [practice, filter, visibleItems, completePracticeMilestone])
 
   const currentDialogItem = dialog?.type === 'adjust' || dialog?.type === 'archive'
     ? snapshot.items.find(item => item.id === dialog.itemId) ?? null
@@ -502,6 +625,10 @@ export default function LabInventory({ onBack }: { onBack: () => void }) {
     setAdjustAmount('')
     setAdjustError('')
     setDialog(null)
+    if (practice && dialog.action === 'used' && currentDialogItem.id === PRACTICE_PBS_ID
+      && Math.abs(resultingAmount - currentDialogItem.reorderPoint) < 1e-9) {
+      completePracticeMilestone(0)
+    }
   }
 
   function setArchived(archived: boolean): void {
@@ -518,9 +645,25 @@ export default function LabInventory({ onBack }: { onBack: () => void }) {
     setDialog(null)
   }
 
-  function exportJson(): void {
+  async function exportJson(): Promise<void> {
     const data = { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), ...snapshot }
-    downloadFile('easylab-inventory-backup.json', JSON.stringify(data, null, 2), 'application/json;charset=utf-8')
+    const fileName = practice ? 'easylab-inventory-practice-backup.json' : 'easylab-inventory-backup.json'
+    setPracticeExportNotice(practice ? 'Waiting for the practice backup download to finish…' : '')
+    const electronApi = (window as Window & { electronAPI?: PracticeDownloadAPI }).electronAPI
+    const downloadOutcome = await downloadFile(fileName, JSON.stringify(data, null, 2), 'application/json;charset=utf-8', practice, electronApi?.onPracticeDownload)
+    const practiceSample = snapshot.items.find(item => item.id === PRACTICE_PBS_ID)
+    const readyForLessonCompletion = Boolean(practiceSample && practiceSample.amount <= practiceSample.reorderPoint
+      && filter === 'low' && visibleItems.some(item => item.id === PRACTICE_PBS_ID))
+    if (practice) {
+      if (downloadOutcome === 'unconfirmed') {
+        setPracticeExportNotice('The backup download was not confirmed. Try again in this desktop practice window.')
+        return
+      }
+      setPracticeExportNotice(downloadOutcome === 'completed'
+        ? 'Practice backup saved in this practice window.'
+        : 'Practice backup download started. Check your browser downloads to keep the example.')
+      if (readyForLessonCompletion) completePracticeMilestone(2)
+    }
   }
 
   function exportCsv(): void {
@@ -530,7 +673,7 @@ export default function LabInventory({ onBack }: { onBack: () => void }) {
       item.expiry, item.notes, item.archived ? 'Yes' : 'No',
     ])
     const csv = [headers, ...rows].map(row => row.map(escapeCsv).join(',')).join('\r\n')
-    downloadFile('easylab-inventory.csv', `\uFEFF${csv}`, 'text/csv;charset=utf-8')
+    downloadFile(practice ? 'easylab-inventory-practice.csv' : 'easylab-inventory.csv', `\uFEFF${csv}`, 'text/csv;charset=utf-8')
   }
 
   function downloadRecoveryCopy(): void {
@@ -539,6 +682,7 @@ export default function LabInventory({ onBack }: { onBack: () => void }) {
   }
 
   async function readImportFile(file: File | undefined): Promise<void> {
+    if (practice) return
     setImportError('')
     if (!file) return
     if (file.size > MAX_BACKUP_BYTES) {
@@ -565,7 +709,7 @@ export default function LabInventory({ onBack }: { onBack: () => void }) {
   }, [dialog, snapshot.items])
 
   function confirmImport(): void {
-    if (dialog?.type !== 'import') return
+    if (practice || dialog?.type !== 'import') return
     const imported = dialog.snapshot
     if (storageStatus === 'read-error' || storageStatus === 'write-error' || storageStatus === 'conflict') return
     if (storageStatus === 'corrupt' && !recoveryAcknowledged) return
@@ -604,13 +748,15 @@ export default function LabInventory({ onBack }: { onBack: () => void }) {
   const displayedHistory = showAllHistory ? snapshot.history : snapshot.history.slice(0, 8)
 
   return (
-    <main className="lab-inventory">
+    <main className="lab-inventory" data-practice-mode={practice ? 'true' : undefined}>
       <div className="li-topline">
         <button type="button" className="li-back" onClick={onBack} aria-label="Back to tools">
-          <span aria-hidden="true">←</span> Suite home
+          <span aria-hidden="true">←</span> Back to tools
         </button>
-        <span className="li-local-label"><span className="li-local-dot" />{storageStatus === 'ready' ? 'Saved on this device' : storageStatus === 'loading' ? 'Checking device storage' : storageStatus === 'conflict' ? 'Newer data found' : 'Local data needs attention'}</span>
+        <span className={`li-local-label ${practice ? 'li-practice-label' : ''}`}><span className="li-local-dot" />{practice ? 'Practice data · not saved' : storageStatus === 'ready' ? 'Saved on this device' : storageStatus === 'loading' ? 'Checking device storage' : storageStatus === 'conflict' ? 'Newer data found' : 'Local data needs attention'}</span>
       </div>
+
+      {practice && <div className="li-practice-banner" role="status"><strong>Practice mode</strong><span>Fictional sample only. Nothing is read from or saved to your regular inventory.</span></div>}
 
       <header className="li-header">
         <div>
@@ -618,11 +764,17 @@ export default function LabInventory({ onBack }: { onBack: () => void }) {
           <p className="li-lede">Keep track of reagents and supplies across your lab.</p>
         </div>
         <div className="li-header-actions">
-          <input ref={fileInputRef} className="li-hidden-input" type="file" accept="application/json,.json" aria-label="Choose a Lab Inventory backup" onChange={event => void readImportFile(event.currentTarget.files?.[0])} />
-          <button className="li-button li-button-subtle" type="button" data-testid="inventory-import" disabled={storageStatus === 'loading' || storageStatus === 'read-error' || storageStatus === 'write-error' || storageStatus === 'conflict'} onClick={() => fileInputRef.current?.click()}>
-            Import backup
+          {!practice && <>
+            {onStartPractice && <button className="li-button li-button-subtle" type="button" data-practice-anchor="inventory-start-practice" onClick={onStartPractice}>Try practice lesson</button>}
+            <input ref={fileInputRef} className="li-hidden-input" type="file" accept="application/json,.json" aria-label="Choose a Lab Inventory backup" onChange={event => void readImportFile(event.currentTarget.files?.[0])} />
+            <button className="li-button li-button-subtle" type="button" data-testid="inventory-import" disabled={storageStatus === 'loading' || storageStatus === 'read-error' || storageStatus === 'write-error' || storageStatus === 'conflict'} onClick={() => fileInputRef.current?.click()}>
+              Import backup
+            </button>
+          </>}
+          <button className="li-button li-button-subtle" type="button" data-testid="inventory-export-json" data-practice-anchor={practice ? 'inventory-export-backup' : undefined} onClick={() => void exportJson()} disabled={storageStatus !== 'ready' || snapshot.items.length === 0}>
+            Back up inventory
           </button>
-          <button className="li-button li-button-subtle" type="button" data-testid="inventory-export-csv" onClick={exportCsv} disabled={storageStatus !== 'ready'}>
+          <button className="li-button li-button-subtle" type="button" data-testid="inventory-export-csv" onClick={exportCsv} disabled={storageStatus !== 'ready' || snapshot.items.length === 0}>
             Export CSV
           </button>
           <button className="li-button li-button-primary" type="button" onClick={openNewItem} disabled={storageStatus !== 'ready'} data-testid="inventory-add">
@@ -630,6 +782,8 @@ export default function LabInventory({ onBack }: { onBack: () => void }) {
           </button>
         </div>
       </header>
+
+      {practice && practiceExportNotice && <div className="li-message li-message-neutral" role="status">{practiceExportNotice}</div>}
 
       {storageStatus === 'loading' && <div className="li-message li-message-neutral" role="status">Loading saved inventory…</div>}
       {(storageStatus === 'read-error' || storageStatus === 'write-error' || storageStatus === 'conflict') && (
@@ -666,7 +820,7 @@ export default function LabInventory({ onBack }: { onBack: () => void }) {
                   : option.key === 'expired' ? stats.expired
                     : option.key === 'expiring' ? stats.expiring
                       : snapshot.items.filter(item => item.archived).length
-              return <button key={option.key} type="button" aria-pressed={filter === option.key} onClick={() => setFilter(option.key)}>{option.label}<span>{count}</span></button>
+              return <button key={option.key} type="button" data-practice-anchor={practice && option.key === 'low' ? 'inventory-low-filter' : undefined} aria-pressed={filter === option.key} onClick={() => setFilter(option.key)}>{option.label}<span>{count}</span></button>
             })}
           </div>
 
@@ -679,6 +833,7 @@ export default function LabInventory({ onBack }: { onBack: () => void }) {
             </div> : visibleItems.map(item => <InventoryRow
               key={item.id}
               item={item}
+              practice={practice}
               onEdit={openEditItem}
               onAdjust={(target, action) => { setAdjustAmount(''); setAdjustError(''); setDialog({ type: 'adjust', itemId: target.id, action }) }}
               onArchive={target => setDialog({ type: 'archive', itemId: target.id })}
@@ -699,7 +854,6 @@ export default function LabInventory({ onBack }: { onBack: () => void }) {
               <time dateTime={event.timestamp}>{localTimestamp(event.timestamp)}</time>
             </li>)}
           </ol>}
-          <div className="li-history-actions"><button className="li-text-button" type="button" data-testid="inventory-export-json" onClick={exportJson} disabled={storageStatus !== 'ready'}>Download JSON backup</button><span>Your data stays in this app on this device.</span></div>
         </section>
       </>}
 
@@ -767,12 +921,14 @@ function Field({ label, required, help, className = '', children }: { label: str
 
 function InventoryRow({
   item,
+  practice = false,
   onEdit,
   onAdjust,
   onArchive,
   onRestore,
 }: {
   item: InventoryItem
+  practice?: boolean
   onEdit: (item: InventoryItem) => void
   onAdjust: (item: InventoryItem, action: 'received' | 'used') => void
   onArchive: (item: InventoryItem) => void
@@ -787,8 +943,9 @@ function InventoryRow({
     ]
   const remainingDays = daysUntil(item.expiry)
   const expiryLabel = !item.expiry ? 'No expiry date' : isExpired(item) ? `Expired ${item.expiry}` : remainingDays === 0 ? 'Expires today' : item.expiry
+  const isPracticeSample = practice && item.id === PRACTICE_PBS_ID
 
-  return <article className={`li-item-card ${item.archived ? 'li-item-archived' : ''}`} aria-label={`${item.name}, ${item.amount} ${item.unit}`} data-testid="inventory-item-card">
+  return <article className={`li-item-card ${item.archived ? 'li-item-archived' : ''}`} aria-label={`${item.name}, ${item.amount} ${item.unit}`} data-testid="inventory-item-card" data-practice-anchor={isPracticeSample ? 'inventory-practice-item' : undefined}>
     <div className="li-item-main"><span className="li-item-avatar" aria-hidden="true">{item.name.slice(0, 1).toLocaleUpperCase()}</span><div><h3>{item.name}</h3><p>{item.category}{item.lot ? ` · Lot ${item.lot}` : ''}</p>{item.notes && <small className="li-item-note">{item.notes}</small>}</div></div>
     <div className="li-item-meta"><span className="li-item-meta-label">Location</span><strong>{item.location}</strong></div>
     <div className="li-item-meta"><span className="li-item-meta-label">Expiry</span><strong className={isExpired(item) ? 'li-expired-text' : ''}>{expiryLabel}</strong></div>
@@ -796,8 +953,8 @@ function InventoryRow({
     <div className="li-item-status" aria-label="Status">{badges.map(badge => <span key={badge.label} className={`li-badge li-badge-${badge.kind}`}>{badge.label}</span>)}</div>
     <div className="li-item-actions">
       {item.archived ? <><button type="button" className="li-small-button" onClick={() => onRestore(item)}>Restore</button><button type="button" className="li-small-button" onClick={() => onEdit(item)}>Edit</button></> : <>
-        <button type="button" className="li-small-button" data-testid="inventory-receive" onClick={() => onAdjust(item, 'received')}>Receive</button>
-        <button type="button" className="li-small-button" data-testid="inventory-use" onClick={() => onAdjust(item, 'used')} disabled={item.amount <= 0}>Use</button>
+        <button type="button" className="li-small-button" data-testid="inventory-receive" data-practice-anchor={isPracticeSample ? 'inventory-practice-receive' : undefined} onClick={() => onAdjust(item, 'received')}>Receive</button>
+        <button type="button" className="li-small-button" data-testid="inventory-use" data-practice-anchor={isPracticeSample ? 'inventory-practice-use' : undefined} onClick={() => onAdjust(item, 'used')} disabled={item.amount <= 0}>Use</button>
         <button type="button" className="li-menu-button" aria-label={`More actions for ${item.name}`} title="Edit or archive" onClick={() => onArchive(item)}>Archive</button>
         <button type="button" className="li-menu-button" aria-label={`Edit ${item.name}`} title="Edit item" onClick={() => onEdit(item)}>Edit</button>
       </>}
