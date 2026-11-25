@@ -150,3 +150,31 @@ test('qPCR step heading clears both desktop toolbars', async ({ page }) => {
   expect(streamlit!.y).toBeGreaterThanOrEqual(shell!.y + shell!.height)
   expect(step!.y).toBeGreaterThanOrEqual(streamlit!.y + streamlit!.height)
 })
+
+test('qPCR practice follows the active step after a real confirmation', async ({ page }) => {
+  const { buildPracticeShell } = require('../../desktop/electron/practice-shell.cjs')
+  await page.evaluate(() => {
+    document.body.innerHTML = '<div class="st-key-practice_open"><button>Open practice experiment</button></div>'
+      + '<p>Practice experiment · fictional observations for learning the workflow.</p>'
+      + '<button>Confirm columns</button><button>Confirm sample map</button>'
+      + '<div class="qpcr-active-step" data-step="1">Step 1 of 7 · Import</div>'
+      + '<p>Help for STEP 2 OF 7</p>'
+  })
+  await page.clock.install()
+  await page.evaluate(buildPracticeShell('qpcr-analysis'))
+  const locate = page.getByRole('button', { name: 'Show me where' })
+  const open = page.getByRole('button', { name: 'Open practice experiment', exact: true })
+  await locate.click()
+  await expect(open).toBeFocused()
+  await open.click()
+  const instruction = page.locator('#easylab-practice-guide h3')
+  await expect(instruction).toContainText('Confirm the instrument columns')
+  await page.getByRole('button', { name: 'Confirm columns', exact: true }).click()
+  await page.clock.runFor(700) // Two guide polling intervals, still on the Import step.
+  await expect(instruction).toContainText('Confirm the instrument columns')
+  await page.locator('.qpcr-active-step').evaluate(node => {
+    node.setAttribute('data-step', '2')
+    node.textContent = 'Step 2 of 7 · Map samples'
+  })
+  await expect(instruction).toContainText('Confirm the sample map')
+})

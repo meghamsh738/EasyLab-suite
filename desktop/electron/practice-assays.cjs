@@ -160,26 +160,26 @@ module.exports = {
       {
         instruction: 'Open the built-in fictional qPCR experiment.',
         hint: 'The example contains Target and Reference assays, with Control and Treatment groups.',
-        target: () => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Open practice experiment') || null,
+        target: () => document.querySelector('.st-key-practice_open button'),
         done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && event.text.trim() === 'Open practice experiment') && document.body.innerText.includes('Practice experiment · fictional observations'),
       },
       {
         instruction: 'Confirm the instrument columns and proposed well mapping.',
         hint: 'Check that Well, Gene, Type, Label and Cq point to the matching fictional columns.',
         target: () => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Confirm columns') || null,
-        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && event.text.includes('Confirm columns')) && document.body.innerText.includes('STEP 2 OF 7'),
+        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && event.text.includes('Confirm columns')) && !!document.querySelector('.qpcr-active-step[data-step="2"]'),
       },
       {
         instruction: 'Confirm the sample map with Control and Treatment kept as separate groups.',
         hint: 'The six fictional biological samples have stable IDs; standards and the NTC are separate well types.',
         target: () => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Confirm sample map') || null,
-        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && event.text.includes('Confirm sample map')) && document.body.innerText.includes('STEP 3 OF 7'),
+        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && event.text.includes('Confirm sample map')) && !!document.querySelector('.qpcr-active-step[data-step="3"]'),
       },
       {
         instruction: 'Review the technical wells and confirm the well review.',
         hint: 'A warning calls for a look; it does not by itself prove a well is an outlier.',
         target: () => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Confirm well review') || null,
-        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && event.text.includes('Confirm well review')) && document.body.innerText.includes('STEP 4 OF 7'),
+        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && event.text.includes('Confirm well review')) && !!document.querySelector('.qpcr-active-step[data-step="4"]'),
       },
       {
         instruction: 'Choose Reference as the reference gene, Target as the assay, and Practice-1 to Practice-3 as calibrators.',
@@ -199,20 +199,20 @@ module.exports = {
           if (fallback.some(text => text === 'Target')) window.__easyPracticeTargetChosen = true
           if (['Practice-1', 'Practice-2', 'Practice-3'].every(name => fallback.some(text => text === name))) window.__easyPracticeCalibratorsChosen = true
           const submitted = (window.__easyPracticeEvents || []).some(event => event.type === 'click' && event.text.includes('Confirm methods and standards'))
-          return !!window.__easyPracticeReferenceChosen && !!window.__easyPracticeTargetChosen && !!window.__easyPracticeCalibratorsChosen && submitted && document.body.innerText.includes('STEP 5 OF 7')
+          return !!window.__easyPracticeReferenceChosen && !!window.__easyPracticeTargetChosen && !!window.__easyPracticeCalibratorsChosen && submitted && !!document.querySelector('.qpcr-active-step[data-step="5"]')
         },
       },
       {
         instruction: 'Calculate the results using the reference and calibrator choices you just reviewed.',
         hint: 'The results page keeps standard-curve and ΔΔCq results separate. This is fictional practice output, not a biological conclusion.',
-        target: () => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Calculate reviewed results') || null,
+        target: () => document.querySelector('.st-key-practice_calculate button'),
         done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && event.text.includes('Calculate reviewed results')) && document.body.innerText.includes('Standard-curve results') && document.body.innerText.includes('ΔΔCq results'),
       },
       {
         instruction: 'Open the graph view for the Control versus Treatment comparison.',
         hint: 'Each plotted dot is one fictional biological sample. The reference choice is shown beside the graph.',
-        target: () => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Continue to graphs and statistics') || null,
-        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && event.text.includes('Continue to graphs and statistics')) && document.body.innerText.includes('STEP 6 OF 7') && !!document.querySelector('[data-testid="stPlotlyChart"]'),
+        target: () => document.querySelector('.st-key-practice_graphs button'),
+        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && event.text.includes('Continue to graphs and statistics')) && !!document.querySelector('.qpcr-active-step[data-step="6"]') && !!document.querySelector('[data-testid="stPlotlyChart"]'),
       },
       {
         instruction: 'Inspect Control and Treatment, then switch the graph endpoint to calibrator-relative fold change.',
