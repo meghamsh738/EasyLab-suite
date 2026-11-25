@@ -52,7 +52,7 @@
         "qpcr-analysis-app"
       ],
       "targetDir": "apps/qpcr-analysis",
-      "sourceRevision": "346f4cbbfee780b00380deba09ebdae8fa7eab1c",
+      "sourceRevision": "3f313e337bb00b70a083582b2a5e6efe395ea0fb",
       "repository": "https://github.com/meghamsh738/qPCR-analysis-app"
     },
     {
