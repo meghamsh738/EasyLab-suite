@@ -39,7 +39,7 @@
         "qpcr-calculations-app-git"
       ],
       "targetDir": "apps/qpcr-planner",
-      "sourceRevision": "bf9322d9b1ecffe727214894aee65e251749b800",
+      "sourceRevision": "c14cdf4a7345786906e5d5465f8020f5fd43b8fc",
       "repository": "https://github.com/meghamsh738/qPCR-calculations-app"
     },
     {
@@ -52,7 +52,7 @@
         "qpcr-analysis-app"
       ],
       "targetDir": "apps/qpcr-analysis",
-      "sourceRevision": "680968d1d5e8ef53298c12aa55c3b7747d82cc4b",
+      "sourceRevision": "346f4cbbfee780b00380deba09ebdae8fa7eab1c",
       "repository": "https://github.com/meghamsh738/qPCR-analysis-app"
     },
     {
@@ -101,7 +101,7 @@
         "Y-maze-randomizer"
       ],
       "targetDir": "apps/ymaze",
-      "sourceRevision": "2627ee57a6efe1b98269ddd046160f8a1714b2b1",
+      "sourceRevision": "f0fd0f789512fc05390c371083d7458298f36237",
       "repository": "https://github.com/meghamsh738/Y-maze-randomizer"
     }
   ]
