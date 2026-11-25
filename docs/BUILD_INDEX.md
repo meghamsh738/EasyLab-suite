@@ -1,6 +1,16 @@
 # EasyLab Suite build checkpoints
 
-> Latest development milestone [Guided practice for all ten tools](#guided-practice-for-all-ten-tools).
+> Latest development milestone [Interactive lab bench](#interactive-lab-bench).
+
+## Interactive lab bench
+
+**25 November 2026 · Mac review build `e62b8e0` · `codex/easylab-next-20261113` · local review**
+
+Open any of the ten tools from its illustrated instrument or from the searchable list. On narrow windows the list takes the full width. A fictional practice lesson is available for every tool. The bench stays still until a user points at an instrument or moves keyboard focus. The tools use their own layouts, including a full gel workspace, inventory controls beside the affected stock item, and a plate beside the qPCR Planner inputs. [Packaged launcher](../design-review/interactive-bench/launcher.jpg) · [Editable Blender scene](../design-review/interactive-bench/bench-scene.blend)
+
+All ten tools opened from both the bench and the list. All ten fictional lessons reached completion in the packaged app. Practice isolation and restart checks preserved ordinary drafts, calculator settings and exports. Keyboard, emulated touch, reduced motion and five launcher widths from 390 to 1600 pixels passed. The gallery contains 35 screenshots and three motion recordings. All 24 browser tests, 24 Suite tests and 121 calculator, analysis and handoff checks passed.
+
+The screenshot gallery and motion recordings are in the current EasyLab Next development handoff. The Apple silicon archive SHA-256 is `840ea9ab2c89199a6b3d2c51eb130bd9c9c1bdc231884851c80deb4dbefd74f5`. Module receipt SHA-256 `afea0d75a6411b46e90f6937c9520fcf6d4545664fa52b8ff7d865a96a6e9471`. Windows execution and a timed first-use session with a lab member remain open.
 
 ## Guided practice for all ten tools
 
