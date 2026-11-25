@@ -1,6 +1,18 @@
 # EasyLab Suite build checkpoints
 
-> Latest development milestone: [Gel Labeler, Lab Inventory and desktop builds](#gel-labeler-lab-inventory-and-desktop-builds).
+> Latest development milestone [Guided practice for all ten tools](#guided-practice-for-all-ten-tools).
+
+## Guided practice for all ten tools
+
+**25 November 2026 · Development checkpoint `next-guided-practice-20261125` · `codex/easylab-next-20261113`**
+
+First launch offers a fictional example or ordinary work. The launcher and each tool keep a Practice entry point. Each attempt has its own data, local service, browser storage and exports. Exiting returns to the user’s current work. Completion is remembered on the device. [Launcher](../design-review/next-guided-practice/launcher.jpg) · [Gel lesson](../design-review/next-guided-practice/gel-labeler.jpg)
+
+- The Apple silicon review app completed all ten lessons through their real controls. Checks included reopening a Notebook image, retaining locked assignments, exporting a two-label gel project and PNG, and backing up stock at its reorder point.
+- Keyboard placement and reduced-motion feedback work in the lessons. The Notebook walkthrough also passed at narrow widths. The ordinary draft, inventory, settings and export checks passed across practice entry, replay and exit.
+- 21 browser tests, 24 Suite tests, 28 cDNA tests, 28 Planner tests, two cDNA-to-Planner handoff tests and 63 qPCR Analysis tests passed. The eight existing module revisions are retained.
+- The Mac review build bundles Apple silicon Python 3.12.16 from python-build-standalone release 20261124 with the pinned Suite requirements. The x64 Windows installer bundles its own embedded Python. Remaining acceptance checks cover Windows installation, interactive Excel and a timed walkthrough with a first-time lab member.
+- Recovery commits are `9e48306` for Streamlit startup, `2b262af` for the desktop lesson runtime and `2cd3d77` for the launcher, Gel Labeler and Lab Inventory.
 
 ## Gel Labeler, Lab Inventory and desktop builds
 
