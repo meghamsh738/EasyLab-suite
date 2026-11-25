@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import './GelLabeler.css'
+import gelIcon from '../../assets/module-icons/gel.svg'
 import { labeledPngName, renderLabeledPng } from './exportPng'
 import { createProjectJson, loadImageFile, readProjectFile, safeImageName } from './project'
 import {
@@ -492,6 +493,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
         </button>
         <div className="gel-title-group">
           <div className="gel-title-line">
+            <img className="gel-tool-icon" src={gelIcon} alt="" width="40" height="40" />
             <h1>Gel Labeler</h1>
             {dirty && <span className="gel-unsaved">Unsaved changes</span>}
           </div>
@@ -515,7 +517,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
             }}
           />
           <button className="gel-button gel-button-primary" type="button" onClick={() => imageInputRef.current?.click()} disabled={busy}>
-            <span aria-hidden="true">＋</span> Choose image
+            <svg className="gel-button-icon" aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M2.5 4.5h2l1-1.5h5l1 1.5h2a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1Z"/><circle cx="8" cy="8.5" r="2.5"/></svg> Choose image
           </button>
           <input
             ref={projectInputRef}
@@ -530,15 +532,15 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
             }}
           />
           <button className="gel-button gel-button-secondary" type="button" onClick={() => projectInputRef.current?.click()} disabled={busy}>
-            Open project
+            <svg className="gel-button-icon" aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M1.5 4.5h5l1.5 1.7h6.5v6.3h-13V4.5Z"/><path d="M1.5 6.2h13"/></svg> Open project
           </button>
         </div>}
         <div className="gel-toolbar-group gel-toolbar-save" data-practice-anchor={practice ? 'gel-output-actions' : undefined}>
           <button className="gel-button gel-button-secondary" type="button" data-practice-anchor={practice ? 'gel-save-project' : undefined} onClick={() => void handleSaveProject()} disabled={!source || busy}>
-            Save editable project
+            <svg className="gel-button-icon" aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M2 2.5h9l3 3v8H2v-11Z"/><path d="M5 2.5v4h6v-4M5 13v-4h6v4"/></svg> Save editable project
           </button>
           <button className="gel-button gel-button-dark" type="button" data-practice-anchor={practice ? 'gel-export-png' : undefined} onClick={() => void handleExportPng()} disabled={!source || busy}>
-            Export labeled PNG <span aria-hidden="true">↓</span>
+            <svg className="gel-button-icon" aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M8 2v8m-3-3 3 3 3-3M3 12.5h10"/></svg> Export labeled PNG
           </button>
         </div>
       </section>
