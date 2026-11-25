@@ -36,7 +36,7 @@ test('switching tools requires confirmation after edits and cancelling preserves
   await expect(input).toHaveValue('My unsaved sample')
   await expect(switcher).toHaveValue('cdna')
   await expect(page.locator('html')).not.toHaveAttribute('data-destination')
-  await page.getByRole('button', { name: 'All tools', exact: true }).click()
+  await page.getByRole('button', { name: 'Back to tools', exact: true }).click()
   await page.getByRole('button', { name: 'Leave tool', exact: true }).click()
   await expect(page.locator('html')).toHaveAttribute('data-destination', 'home')
 })
@@ -45,10 +45,10 @@ test('generated work is guarded and shell can be reattached without duplicate co
   await page.evaluate(script)
   await expect(page.getByRole('combobox', { name: 'Switch tool' })).toHaveCount(1)
   await page.getByRole('button', { name: 'Calculate', exact: true }).click()
-  await page.getByRole('button', { name: 'All tools', exact: true }).click()
+  await page.getByRole('button', { name: 'Back to tools', exact: true }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.getByRole('button', { name: 'Keep working' }).click()
-  await expect(page.getByRole('button', { name: 'All tools', exact: true })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Back to tools', exact: true })).toBeFocused()
 })
 
 test('clean navigation and failed launches retain usable controls', async ({ page }) => {
@@ -59,9 +59,9 @@ test('clean navigation and failed launches retain usable controls', async ({ pag
     returnToSuite: async () => { throw new Error('Could not open the library') },
   } }))
   await page.evaluate(script)
-  await page.getByRole('button', { name: 'All tools', exact: true }).click()
+  await page.getByRole('button', { name: 'Back to tools', exact: true }).click()
   await expect(page.getByRole('alert')).toHaveText('Could not open the library')
-  await expect(page.getByRole('button', { name: 'All tools', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Back to tools', exact: true })).toBeEnabled()
   await expect(page.getByRole('combobox', { name: 'Switch tool' })).toBeEnabled()
 })
 
@@ -104,7 +104,7 @@ test('Notebook browser handoff preserves work, fits narrow windows and reports l
   await page.evaluate(notebookScript)
   await page.getByRole('button', { name: 'Open Notebook in browser' }).click()
   await expect(page.getByRole('alert')).toHaveText('Browser unavailable')
-  await expect(page.getByRole('button', { name: 'All tools', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Back to tools', exact: true })).toBeEnabled()
 })
 
 test('qPCR empty-well legend stays compact despite the legacy empty-state style', async ({ page }) => {
@@ -116,4 +116,20 @@ test('qPCR empty-well legend stays compact despite the legacy empty-state style'
   await expect(page.locator('.swatch.empty')).toHaveCSS('height','14px')
   await expect(page.locator('.swatch.empty')).toHaveCSS('width','14px')
   expect(await page.locator('.legend').evaluate(el=>el.getBoundingClientRect().height)).toBeLessThan(60)
+})
+
+test('Practice opens beside the current tool and leaves the draft available at a narrow width', async ({ page }) => {
+  await page.setViewportSize({ width: 760, height: 760 })
+  await page.evaluate(() => Object.assign(window, { electronAPI: {
+    returnToSuite: async () => { throw new Error('Unexpected navigation') },
+    startPractice: async (id: string) => { document.documentElement.dataset.lesson = id },
+  } }))
+  await page.evaluate(buildModuleShellOverlayScript('labnotebook', 'Lab Notebook', [{ id: 'labnotebook', label: 'Lab Notebook' }]))
+  const draft = page.getByRole('textbox', { name: 'Sample' })
+  await draft.fill('Unfinished fictional note')
+  await page.getByRole('button', { name: 'Practice', exact: true }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-lesson', 'labnotebook')
+  await expect(draft).toHaveValue('Unfinished fictional note')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(await page.getByRole('button', { name: 'Back to tools' }).evaluate(button => button.getBoundingClientRect().right)).toBeLessThanOrEqual(760)
 })

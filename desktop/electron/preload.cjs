@@ -12,6 +12,16 @@ const moduleIdFromUrl = (() => {
 const moduleId = moduleIdFromArg || moduleIdFromUrl
 
 contextBridge.exposeInMainWorld('electronAPI', {
+  startPractice: id => ipcRenderer.invoke('start-practice', id),
+  getPracticeTool: () => ipcRenderer.invoke('get-practice-tool'),
+  getCompletedPractice: () => ipcRenderer.invoke('get-completed-practice'),
+  completePractice: () => ipcRenderer.invoke('complete-practice'),
+  exitPractice: () => ipcRenderer.invoke('exit-practice'),
+  onPracticeDownload: callback => {
+    const handler = (_event, name) => callback(name)
+    ipcRenderer.on('practice-download', handler)
+    return () => ipcRenderer.removeListener('practice-download', handler)
+  },
   launchModule: (target) => ipcRenderer.invoke('launch-module', target),
   openModuleInSuite: (target) => ipcRenderer.invoke('open-module-in-suite', target),
   returnToSuite: () => ipcRenderer.invoke('return-to-suite'),

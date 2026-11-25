@@ -1,0 +1,35 @@
+html[data-easylab-practicing] #easylab-module-shell { display: none !important; }
+html[data-easylab-practicing] { --easylab-suite-shell-offset: 0px; scroll-padding-top: 10px; }
+html[data-easylab-practicing] body { padding-top: 0 !important; }
+html[data-easylab-practicing="qpcr-analysis"] :is([data-testid="stAppViewContainer"], [data-testid="stHeader"]) { top: 0 !important; }
+html[data-easylab-practicing] { --practice-width: 302px; }
+@media (min-width: 1000px) {
+  html[data-easylab-practicing] body { margin-right: var(--practice-width) !important; width: auto !important; }
+  html[data-easylab-practicing] :is(.stApp, .stAppHeader, [data-testid="stHeader"]) { right: var(--practice-width) !important; width: auto !important; }
+  html[data-easylab-practicing] #easylab-practice-guide { position: fixed; inset: 0 0 0 auto; width: var(--practice-width); z-index: 2147483600; overflow: auto; }
+}
+@media (max-width: 999px) {
+  html[data-easylab-practicing] #easylab-practice-guide { position: relative; display: block; z-index: 10; }
+  html[data-easylab-practicing] .stApp { position: relative; min-height: 70vh; }
+}
+html[data-easylab-practicing] .easylab-practice-target { outline: 3px solid #187975 !important; outline-offset: 3px; }
+
+/* Keep Notebook's full-viewport shell and real calendar controls inside the lesson workspace. */
+html[data-easylab-practicing="labnotebook"] #root {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+  margin-inline: 0 !important;
+  padding: 0 !important;
+}
+html[data-easylab-practicing="labnotebook"] .app-shell > aside.panel.sidebar .sidebar-content > .entries-quick-actions {
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+html[data-easylab-practicing="labnotebook"] .app-shell .sidebar-entries-section .entry-list {
+  display: grid !important;
+  min-height: 44px !important;
+  overflow: auto !important;
+}

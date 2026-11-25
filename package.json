@@ -13,7 +13,7 @@
     "test:e2e": "npm --prefix web run test:e2e",
     "test:module-sources": "node --test scripts/module-sources.test.mjs",
     "test:notebook-browser": "node --test scripts/notebook-browser.test.cjs",
-    "test:runtime-isolation": "node --test scripts/runtime-isolation.test.cjs",
+    "test:runtime-isolation": "node --test scripts/runtime-isolation.test.cjs scripts/practice-runtime.test.cjs",
     "screenshots": "npm --prefix web run test:e2e",
     "icons": "node desktop/scripts/generate-icons.mjs && node desktop/scripts/generate-module-icons.mjs",
     "preflight:modules": "node --env-file-if-exists=.env.4tb scripts/preflight-modules.mjs --strict",

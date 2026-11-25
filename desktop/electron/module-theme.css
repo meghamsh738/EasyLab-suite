@@ -125,3 +125,9 @@ html[data-easylab-module="qpcr-analysis"] [data-testid="stSidebar"] [data-testid
 @media (prefers-reduced-motion: reduce) {
   html[data-easylab-module] *, html[data-easylab-module] *::before, html[data-easylab-module] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-easylab-module] :is([role="tab"], button[aria-pressed], button[aria-current]) {
+    transition: background-color 150ms ease-out, border-color 150ms ease-out;
+  }
+}

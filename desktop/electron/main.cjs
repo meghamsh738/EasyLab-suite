@@ -7,6 +7,8 @@ const os = require('os')
 const path = require('path')
 const { pathToFileURL } = require('url')
 const { buildModuleShellOverlayScript } = require('./module-shell.cjs')
+const { buildPracticeShell } = require('./practice-shell.cjs')
+const { clearAbandonedAttempts, completedLessons, createAttempt, isPracticeId, openOnAvailablePort, practiceRequest, recordCompletion, registerPracticeChild, verifyAttempt } = require('./practice-runtime.cjs')
 const { notebookBrowserUrl } = require('./notebook-browser.cjs')
 const {
   MODULE_DEV_PORTS,
@@ -40,12 +42,25 @@ const isTelegramIntakeMode = hasAppSwitch('labnote-telegram-intake')
 const rootDir = path.join(__dirname, '..', '..')
 const suiteWebDist = path.join(rootDir, '.suite-dist', 'web', 'index.html')
 const suiteHomeUrl = isDev ? `http://127.0.0.1:${SUITE_DEV_PORT}/` : pathToFileURL(suiteWebDist).href
-const runtimeLayout = resolveRuntimeLayout({
+const layoutOptions = {
   suiteRoot: rootDir,
   runtimeRootOverride: process.env.EASYLAB_RUNTIME_ROOT,
   packaged: !isDev,
   appDataRoot: app.getPath('appData'),
-})
+}
+const ordinaryLayout = resolveRuntimeLayout(layoutOptions)
+const practiceId = process.argv.find(arg => arg.startsWith('--easylab-practice='))?.slice('--easylab-practice='.length)
+let runtimeLayout = ordinaryLayout
+if (practiceId !== undefined) {
+  if (!isPracticeId(practiceId) || !process.send) throw new Error('Start practice from the EasyLab tool library.')
+  const attempt = process.env.EASYLAB_PRACTICE_ATTEMPT || ''
+  process.once('disconnect', () => { if (app.isReady()) app.quit(); else process.exit(0) })
+  if (!process.connected) process.exit(0)
+  registerPracticeChild(ordinaryLayout.runtimeRoot, attempt)
+  runtimeLayout = resolveRuntimeLayout({ ...layoutOptions, runtimeRootOverride: attempt })
+}
+const backgroundCheck = process.env.EASYLAB_BACKGROUND_CHECK === '1'
+if (backgroundCheck && process.platform === 'darwin') app.setActivationPolicy('prohibited')
 ensureRuntimeLayout(runtimeLayout)
 app.setPath('userData', runtimeLayout.userDataPath)
 app.setPath('sessionData', runtimeLayout.sessionDataPath)
@@ -267,6 +282,7 @@ const attachZoomOverlay = (win, scope) => {
 
 const windows = new Map()
 const backendProcesses = new Map()
+const startingBackends = new Set()
 const staticServers = new Map()
 const pythonResolutionCache = new Map()
 const prewarmPromises = new Map()
@@ -310,13 +326,14 @@ const assertSafeModuleSettingsPath = (moduleId) => {
 const configurePreviewDownloads = () => {
   const pendingPaths = new Set()
   session.defaultSession.on('will-download', (_event, item, contents) => {
-    let moduleId
-    try { moduleId = new URL(contents.getURL()).searchParams.get('easylabModule') } catch { return }
-    if (!MODULES[moduleId]) return
+    let moduleId = practiceId
+    try { moduleId ||= new URL(contents.getURL()).searchParams.get('easylabModule') } catch { return }
+    if (!practiceId && !MODULES[moduleId]) return
     const directory = getDefaultPaths(moduleId).exportsPath
     ensureDirectories({ exportsPath: directory })
     const rawName = path.basename(item.getFilename())
-    const name = !rawName || rawName === '.' || rawName === '..' ? 'download' : rawName
+    const safeName = !rawName || rawName === '.' || rawName === '..' ? 'download' : rawName
+    const name = practiceId && !/^practice[-_ ]/i.test(safeName) ? 'Practice-' + safeName : safeName
     const extension = path.extname(name)
     const stem = path.basename(name, extension)
     let target = path.join(directory, name)
@@ -324,7 +341,10 @@ const configurePreviewDownloads = () => {
       target = path.join(directory, `${stem} (${n})${extension}`)
     }
     pendingPaths.add(target)
-    item.once('done', () => pendingPaths.delete(target))
+    item.once('done', (_event, state) => {
+      pendingPaths.delete(target)
+      if (practiceId && state === 'completed' && !contents.isDestroyed()) contents.send('practice-download', safeName)
+    })
     item.setSavePath(target)
   })
 }
@@ -1789,8 +1809,8 @@ const buildWindowsPythonCandidates = () => {
 
 const ensureModulePython = (moduleId, moduleType, moduleRoot) => {
   const requiredImports = moduleType === 'streamlit'
-    ? ['streamlit', 'pandas', 'numpy', 'matplotlib', 'openpyxl']
-    : ['fastapi', 'uvicorn']
+    ? ['streamlit', 'pandas', 'numpy', 'matplotlib', 'openpyxl', 'scipy', 'plotly', 'xlsxwriter']
+    : ['fastapi', 'uvicorn', 'openpyxl', ...(['animal-pairing', 'breeding', 'ymaze'].includes(moduleId) ? ['pandas', 'multipart'] : [])]
   const requirementsPath = getModuleRequirementsPath(moduleRoot, moduleType)
   const venvPython = getBootstrapVenvPython(moduleId)
   const assertVenvSafe = () => {
@@ -1823,6 +1843,12 @@ const ensureModulePython = (moduleId, moduleType, moduleRoot) => {
   }
 
   const candidates = resolvePythonCandidates()
+  if (practiceId) {
+    const sharedEnv = path.join(ordinaryLayout.pythonEnvRoot, moduleId)
+    assertSafePythonEnvironment(ordinaryLayout.runtimeRoot, sharedEnv)
+    const existing = path.join(sharedEnv, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python3')
+    if (fs.existsSync(existing)) candidates.unshift(existing)
+  }
   for (const candidate of candidates) {
     if (!canRunPython(candidate)) continue
     if (hasRequiredImports(candidate, requiredImports)) {
@@ -2018,7 +2044,10 @@ const spawnFastApi = async (moduleId, port, options = {}) => {
       windowsHide: true,
     })
 
-    await waitForOwnedServer({ proc, port, serverType: 'fastapi', timeoutMs: 12000 })
+    startingBackends.add(proc)
+    try {
+      await waitForOwnedServer({ proc, port, serverType: 'fastapi', timeoutMs: 12000 })
+    } finally { startingBackends.delete(proc) }
     backendProcesses.set(moduleId, proc)
     backendPorts.set(moduleId, port)
     proc.on('exit', () => {
@@ -2080,6 +2109,8 @@ const spawnStreamlit = async (moduleId, port, options = {}) => {
       appPath,
       '--server.headless',
       'true',
+      '--browser.gatherUsageStats',
+      'false',
       '--server.port',
       String(port),
       '--server.address',
@@ -2092,7 +2123,10 @@ const spawnStreamlit = async (moduleId, port, options = {}) => {
       windowsHide: true,
     })
 
-    await waitForOwnedServer({ proc, port, serverType: 'streamlit', timeoutMs: 20000 })
+    startingBackends.add(proc)
+    try {
+      await waitForOwnedServer({ proc, port, serverType: 'streamlit', timeoutMs: 20000 })
+    } finally { startingBackends.delete(proc) }
     backendProcesses.set(moduleId, proc)
     backendPorts.set(moduleId, port)
     proc.on('exit', () => {
@@ -2124,8 +2158,9 @@ const stopBackend = (moduleId) => {
   }
 }
 
-const createSuiteWindow = () => {
+const createSuiteWindow = ({ loadHome = true, show = !backgroundCheck } = {}) => {
   const win = new BrowserWindow({
+    show,
     width: 1480,
     height: 940,
     minWidth: 760,
@@ -2142,6 +2177,7 @@ const createSuiteWindow = () => {
   })
 
   win.webContents.on('will-prevent-unload', (event) => {
+    if (practiceId) { event.preventDefault(); return }
     if (win.webContents.getURL().split('#', 1)[0] !== suiteHomeUrl) return
     const choice = dialog.showMessageBoxSync(win, {
       type: 'warning',
@@ -2154,7 +2190,7 @@ const createSuiteWindow = () => {
     if (choice === 1) event.preventDefault()
   })
 
-  loadSuiteHome(win).catch(err => console.error('Suite library could not load', err))
+  if (loadHome) loadSuiteHome(win).catch(err => console.error('Suite library could not load', err))
 
   return win
 }
@@ -2182,8 +2218,13 @@ const detachModuleShell = (win) => {
 }
 const attachModuleShell = (win, moduleId) => {
   detachModuleShell(win)
+  const guideScript = practiceId ? buildModuleShellOverlayScript(moduleId, MODULES[moduleId].label, []) + '\n' + buildPracticeShell(practiceId) : null
   const inject = () => {
     if (win.isDestroyed()) return
+    if (practiceId) {
+      win.webContents.executeJavaScript(guideScript).catch(err => console.error('Practice guide could not load', err))
+      return
+    }
     const currentModule = new URL(win.webContents.getURL()).searchParams.get('easylabModule')
     if (currentModule !== moduleId) return
     const modules = Object.values(MODULES).map(({ id, label }) => ({ id, label }))
@@ -2197,7 +2238,7 @@ const attachModuleShell = (win, moduleId) => {
 
 const prepareModuleLaunch = async (moduleId, options = {}) => {
   const config = MODULES[moduleId]
-  if (!config) return null
+  if (!config || (practiceId && practiceId !== moduleId)) return null
   let moduleRoot
   try {
     moduleRoot = validateModuleArtifacts(moduleId)
@@ -2286,6 +2327,7 @@ const createModuleWindow = async (moduleId) => {
   if (!launch) return
 
   const win = new BrowserWindow({
+    show: !backgroundCheck,
     width: 1440,
     height: 900,
     minWidth: 1024,
@@ -2322,8 +2364,128 @@ const createModuleWindow = async (moduleId) => {
   windows.set(moduleId, win)
 }
 
+const practiceChildren = new Set()
+let quitting = false
+let completionRequest
+
+function launchPracticeProcess(id) {
+  if (!isPracticeId(id)) throw new Error('Choose an EasyLab practice lesson.')
+  const attempt = createAttempt(ordinaryLayout.runtimeRoot)
+  const args = [...(isDev ? [rootDir] : []), '--easylab-practice=' + id]
+  const child = spawn(process.execPath, args, {
+    env: { ...process.env, EASYLAB_RUNTIME_ROOT: ordinaryLayout.runtimeRoot, EASYLAB_PRACTICE_ATTEMPT: attempt },
+    stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+    windowsHide: true,
+  })
+  practiceChildren.add(child)
+  let diagnostic = ''
+  child.stderr.on('data', chunk => { diagnostic = (diagnostic + String(chunk)).slice(-1000) })
+  return new Promise((resolve, reject) => {
+    let replay = false
+    child.on('message', message => {
+      if (message?.type === 'ready') resolve()
+      if (message?.type === 'failed') reject(new Error(message.message || 'Practice could not start.'))
+      if (message?.type === 'restart') replay = true
+      if (message?.type === 'complete') {
+        try { recordCompletion(ordinaryLayout.runtimeRoot, id); child.send({ type: 'recorded' }) }
+        catch { child.send({ type: 'record-error' }) }
+      }
+    })
+    child.once('error', reject)
+    child.once('close', async () => {
+      practiceChildren.delete(child)
+      reject(new Error('Practice closed before it was ready. ' + diagnostic))
+      try {
+        verifyAttempt(ordinaryLayout.runtimeRoot, attempt)
+        await fs.promises.rm(attempt, { recursive: true, force: true, maxRetries: 3 })
+      } catch (error) { console.warn('Practice cleanup:', error.message) }
+      if (replay && !quitting) launchPracticeProcess(id).catch(error => console.error('Practice could not restart', error))
+    })
+  })
+}
+
+async function openPracticeWindow() {
+  const config = MODULES[practiceId]
+  let port = null
+  const suiteDist = path.dirname(suiteWebDist)
+  const webRoot = config ? path.join(getModuleRoot(practiceId), 'web') : null
+  session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
+    const ownsPort = isOwnedStaticServer(staticServers.get(practiceId), port)
+      || isOwnedBackendProcess(backendProcesses.get(practiceId), backendPorts.get(practiceId), port)
+    callback(practiceRequest(details.url, {
+      id: practiceId, port, ownsPort, webRoot, suiteDist,
+      devOrigin: !config && isDev ? new URL(suiteHomeUrl).origin : null,
+    }))
+  })
+  const win = createSuiteWindow({ loadHome: false, show: false })
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  win.webContents.on('will-navigate', event => event.preventDefault())
+  win.webContents.on('will-attach-webview', event => event.preventDefault())
+  win.webContents.on('will-prevent-unload', event => event.preventDefault())
+  if (config) {
+    if (config.port || config.webPort) {
+      await openOnAvailablePort(async candidate => {
+        port = candidate
+        if (config.port) config.port = port
+        else config.webPort = port
+        await openModuleInWindow(win, practiceId)
+      }, candidate => !backendProcesses.has(practiceId) && !staticServers.has(practiceId) && isTcpPortOpen(candidate))
+    } else {
+      await openModuleInWindow(win, practiceId)
+    }
+    const mounted = await win.webContents.executeJavaScript("Boolean(document.getElementById('easylab-practice-guide'))")
+    if (!mounted) throw new Error('The practice guide could not load. Reopen the lesson to try again.')
+  } else {
+    await win.loadURL(suiteHomeUrl)
+  }
+  win.setTitle('Practice · ' + (config?.label || (practiceId === 'gel-labeler' ? 'Gel Labeler' : 'Lab Inventory')))
+  if (!backgroundCheck) win.show()
+}
+
+if (practiceId) {
+  process.on('message', message => {
+    if (message?.type === 'close') app.quit()
+    if (message?.type === 'recorded' || message?.type === 'record-error') {
+      const request = completionRequest
+      completionRequest = undefined
+      if (message.type === 'recorded') request?.resolve()
+      else request?.reject(new Error('Could not save the completed lesson.'))
+    }
+  })
+}
+
+ipcMain.handle('get-practice-tool', () => practiceId || null)
+ipcMain.handle('get-completed-practice', () => completedLessons(ordinaryLayout.runtimeRoot))
+ipcMain.handle('complete-practice', event => {
+  if (!practiceId || event.senderFrame !== event.sender.mainFrame) throw new Error('Open a practice lesson first.')
+  if (!completionRequest) {
+    let resolve, reject
+    const promise = new Promise((yes, no) => { resolve = yes; reject = no })
+    completionRequest = { promise, resolve, reject }
+    process.send({ type: 'complete' })
+  }
+  return completionRequest.promise
+})
+ipcMain.handle('start-practice', (event, id) => {
+  if (event.senderFrame !== event.sender.mainFrame || !isPracticeId(id)) throw new Error('Choose a lesson from an EasyLab tool.')
+  if (!practiceId) return launchPracticeProcess(id)
+  if (practiceId !== id) throw new Error('Exit this lesson to choose another tool.')
+  process.send({ type: 'restart' }, () => app.quit())
+})
+ipcMain.handle('exit-practice', () => { if (practiceId) app.quit() })
+
 app.whenReady().then(async () => {
   configurePreviewDownloads()
+  if (practiceId) {
+    try {
+      await openPracticeWindow()
+      process.send({ type: 'ready' })
+    } catch (error) {
+      process.send({ type: 'failed', message: error.message }, () => app.quit())
+    }
+    return
+  }
+  clearAbandonedAttempts(ordinaryLayout.runtimeRoot)
   if (isWhatsappIntakeMode || isTelegramIntakeMode) {
     try {
       if (isWhatsappIntakeMode) {
@@ -2361,6 +2523,9 @@ app.whenReady().then(async () => {
 })
 
 app.on('before-quit', () => {
+  quitting = true
+  for (const backend of startingBackends) if (backend.exitCode === null && !backend.killed) backend.kill()
+  for (const child of practiceChildren) if (child.connected) child.send({ type: 'close' })
   Array.from(backendProcesses.keys()).forEach((moduleId) => stopBackend(moduleId))
   Array.from(staticServers.keys()).forEach((moduleId) => stopStaticServer(moduleId))
   stopWhatsappIntakeServer()
@@ -2372,11 +2537,11 @@ app.on('window-all-closed', () => {
   Array.from(staticServers.keys()).forEach((moduleId) => stopStaticServer(moduleId))
   if (!isWhatsappIntakeMode) stopWhatsappIntakeServer()
   if (!isTelegramIntakeMode) stopTelegramIntakePoller()
-  if (process.platform !== 'darwin') app.quit()
+  if (practiceId || process.platform !== 'darwin') app.quit()
 })
 
 ipcMain.handle('launch-module', async (_event, moduleId) => {
-  await createModuleWindow(moduleId)
+  if (!practiceId) await createModuleWindow(moduleId)
 })
 
 ipcMain.handle('prepare-module-launch', async (_event, moduleId) => prepareModuleLaunch(moduleId))
@@ -2385,15 +2550,16 @@ ipcMain.handle('prewarm-module', async (_event, moduleId) => prewarmModule(modul
 
 ipcMain.handle('open-module-in-suite', async (event, moduleId) => {
   const win = BrowserWindow.fromWebContents(event.sender)
-  await openModuleInWindow(win, moduleId)
+  if (!practiceId) await openModuleInWindow(win, moduleId)
 })
 
 ipcMain.handle('return-to-suite', (event) => {
   const win = BrowserWindow.fromWebContents(event.sender)
-  return loadSuiteHome(win)
+  if (!practiceId) return loadSuiteHome(win)
 })
 
 ipcMain.handle('open-notebook-in-browser', async (event) => {
+  if (practiceId) throw new Error('Practice stays in this window.')
   const url = notebookBrowserUrl({
     frameUrl: event.senderFrame?.url,
     port: MODULES.labnotebook.webPort,
@@ -2415,6 +2581,15 @@ ipcMain.handle('save-gel-project', async (event, fileName, contents) => {
   const suggestedName = typeof fileName === 'string' && /^[a-z0-9_. -]{1,120}\.gel\.json$/i.test(fileName)
     ? fileName
     : 'gel-image.gel.json'
+  if (practiceId) {
+    if (practiceId !== 'gel-labeler') throw new Error('Open the Gel Labeler lesson to save a practice project.')
+    const directory = getDefaultPaths(practiceId).exportsPath
+    ensureDirectories({ directory })
+    const destination = path.join(directory, suggestedName)
+    assertIsolatedFilePath(runtimeLayout.runtimeRoot, destination)
+    await fs.promises.writeFile(destination, Buffer.from(contents))
+    return true
+  }
   const result = await dialog.showSaveDialog(win, {
     title: 'Save editable gel project',
     defaultPath: path.join(app.getPath('downloads'), suggestedName),
@@ -2434,6 +2609,7 @@ ipcMain.handle('save-gel-project', async (event, fileName, contents) => {
 })
 
 ipcMain.handle('select-directory', async (_event, options = {}) => {
+  if (practiceId) return null
   const { title, defaultPath } = options
   const result = await dialog.showOpenDialog({
     title: title || 'Select folder',
@@ -2468,7 +2644,7 @@ ipcMain.handle('get-suite-info', () => ({
 
 ipcMain.handle('get-default-paths', (_event, moduleId) => getDefaultPaths(moduleId))
 
-ipcMain.handle('get-pairing-link', (_event, moduleId) => getPairingLink(moduleId))
+ipcMain.handle('get-pairing-link', (_event, moduleId) => practiceId ? null : getPairingLink(moduleId))
 
 ipcMain.handle('get-zoom-factor', (event) => event.sender.getZoomFactor())
 
