@@ -353,6 +353,8 @@ test('listener PID verification accepts the launched process tree and rejects un
 test('readiness patterns require the exact loopback port for each server type', () => {
   assert.match('INFO: Uvicorn running on http://127.0.0.1:18521', buildServerReadyMatcher('fastapi', 18521))
   assert.match('Local URL: http://127.0.0.1:18501', buildServerReadyMatcher('streamlit', 18501))
+  assert.match('Ready\n  URL: http://127.0.0.1:18501\n', buildServerReadyMatcher('streamlit', 18501))
+  assert.doesNotMatch('Network URL: http://127.0.0.1:18501', buildServerReadyMatcher('streamlit', 18501))
   assert.doesNotMatch('Local URL: http://127.0.0.1:8501', buildServerReadyMatcher('streamlit', 18501))
   assert.doesNotMatch('Local URL: http://localhost:18501', buildServerReadyMatcher('streamlit', 18501))
 })

@@ -468,7 +468,7 @@ const isListenerOwnedByProcess = (port, processId, options = {}) => {
 const buildServerReadyMatcher = (serverType, port) => {
   const escapedPort = String(port).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const escapedHost = '127\\.0\\.0\\.1'
-  const phrase = serverType === 'streamlit' ? 'Local URL:' : 'Uvicorn running on'
+  const phrase = serverType === 'streamlit' ? '(?:Local URL:|(?:^|\\n)\\s*URL:)' : 'Uvicorn running on'
   return new RegExp(`${phrase}\\s*https?:\\/\\/${escapedHost}:${escapedPort}(?:\\/|\\s|$)`, 'i')
 }
 
