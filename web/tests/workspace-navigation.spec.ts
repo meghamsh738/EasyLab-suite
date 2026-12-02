@@ -94,3 +94,19 @@ test('both built-in homes find their labelled objects using a keyboard search', 
     await expect(page.getByText(/^No matching (tasks|categories or rooms)\./)).toBeVisible()
   }
 })
+
+test('Inventory lets a keyboard user choose saved names inside the item form', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Open Lab Inventory', exact: true }).click()
+  await page.getByRole('button', { name: 'Add item', exact: true }).click()
+  const form = page.getByTestId('inventory-dialog')
+  for (const [label, choice] of [['category', 'Chemicals'], ['room', 'Surgery room']]) {
+    const group = form.locator('details').filter({ hasText: 'Choose a saved ' + label })
+    await group.locator('summary').press('Enter')
+    await group.getByRole('button', { name: choice, exact: true }).press('Enter')
+    const input = form.getByRole('textbox', { name: new RegExp('^' + label + '$', 'i') })
+    await expect(input).toHaveValue(choice)
+    await expect(input).toBeFocused()
+    await expect(group.getByRole('button', { name: choice, exact: true })).not.toBeVisible()
+  }
+})
