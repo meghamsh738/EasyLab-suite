@@ -166,9 +166,40 @@ function mountWorkspace({ moduleId, label, tasks, css }, openDestination, canRec
   showHome()
   let saved
   try { saved = localStorage.getItem(storageKey) } catch { /* Storage is optional. */ }
-  if (tasks.some(task => task.id === saved)) {
-    try { if (canRecover(moduleId, saved)) void select(saved) } catch { /* Start on the tool home if recovery is unavailable. */ }
+  if (!tasks.some(task => task.id === saved)) return
+  // Several modules load their local records after did-finish-load. Let their
+  // actual controls appear, but never interrupt a user already using the home.
+  const readySelector = {
+    labnotebook: '[data-testid="entry-list"]',
+    cdna: '.workflow-nav nav button',
+    'elisa-analysis': '.workflow-nav nav button',
+    'animal-pairing': '[data-testid="animal-data-input"]',
+    breeding: '[data-testid="breeders-upload-field"]',
+    ymaze: '[data-testid="ymaze-settings-section"]',
+  }[moduleId]
+  if (!readySelector) return
+  const initialTurn = sequence
+  const controller = new AbortController()
+  const pending = new MutationObserver(tryRecovery)
+  const deadline = setTimeout(() => controller.abort(), 15000)
+  controller.signal.addEventListener('abort', () => {
+    pending.disconnect()
+    clearTimeout(deadline)
+  }, { once: true })
+  function tryRecovery() {
+    if (disposed || sequence !== initialTurn) return controller.abort()
+    try {
+      if (!document.querySelector(readySelector) || !canRecover(moduleId, saved)) return
+      controller.abort()
+      void select(saved)
+    } catch { controller.abort() }
   }
+  for (const event of ['pointerdown', 'keydown', 'input']) {
+    document.addEventListener(event, () => controller.abort(), { capture: true, signal: controller.signal })
+  }
+  shell.addEventListener('easylab-dispose', () => controller.abort(), { once: true, signal: controller.signal })
+  pending.observe(document.body, { childList: true, subtree: true })
+  tryRecovery()
 }
 
 function buildWorkspaceNavigationScript(moduleId, label) {

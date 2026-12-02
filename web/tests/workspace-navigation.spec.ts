@@ -57,3 +57,24 @@ test('keyboard navigation preserves a live draft and never generates results on 
   await expect.poll(() => strip.locator('img').evaluateAll(nodes =>
     nodes.every(node => (node as HTMLImageElement).naturalWidth > 0))).toBe(true)
 })
+
+test('Notebook restores a saved destination when its records arrive, unless the user has started a different task', async ({ page }) => {
+  const script = navigation('labnotebook')
+  const rememberCalendar = () => page.evaluate(() => localStorage.setItem('easylab:workspace:labnotebook', 'calendar'))
+  const loadRecords = () => page.evaluate(() => {
+    document.querySelector('#root')!.insertAdjacentHTML('beforeend', '<section data-testid="calendar" tabindex="-1">Calendar entries</section><div data-testid="entry-list"><button>Saved note</button></div>')
+  })
+  await rememberCalendar()
+  await page.evaluate(script)
+  await expect(page.getByTestId('workspace-home')).toBeVisible()
+  await loadRecords()
+  await expect(page.getByTestId('workspace-shortcuts').locator('[data-workspace-action=calendar]')).toHaveAttribute('aria-current', 'location')
+  await page.evaluate(() => {
+    document.querySelectorAll('[data-testid="calendar"],[data-testid="entry-list"]').forEach(node => node.remove())
+  })
+  await page.evaluate(script)
+  await page.getByRole('searchbox').fill('attachments')
+  await loadRecords()
+  await expect(page.getByRole('searchbox')).toHaveValue('attachments')
+  await expect(page.getByTestId('workspace-home').getByRole('button')).toHaveCount(1)
+})
