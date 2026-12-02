@@ -12,6 +12,7 @@ import {
   PROJECT_VERSION,
   type AnnotationColor,
   type GelAnnotation,
+  type GelImageCredit,
   type GelProject,
   type GelSourceImage,
 } from './types'
@@ -70,6 +71,7 @@ async function createSourceImage(
   blob: Blob,
   fileName: string,
   mimeType: AllowedMimeType,
+  credit?: GelImageCredit,
 ): Promise<GelSourceImage> {
   const url = URL.createObjectURL(blob)
   try {
@@ -82,6 +84,7 @@ async function createSourceImage(
       url,
       width: image.naturalWidth,
       height: image.naturalHeight,
+      ...(credit ? { credit } : {}),
     }
   } catch (error) {
     URL.revokeObjectURL(url)
@@ -95,7 +98,17 @@ export async function loadImageFile(file: File): Promise<GelSourceImage> {
   }
   const mimeType = getImageMimeType(file)
   const imageBlob = file.type === mimeType ? file : new Blob([file], { type: mimeType })
-  return createSourceImage(imageBlob, file.name, mimeType)
+  return loadImageBlob(imageBlob, file.name, mimeType)
+}
+
+export async function loadImageBlob(blob: Blob, fileName: string, mimeType: string, credit?: GelImageCredit): Promise<GelSourceImage> {
+  if (!ALLOWED_MIME_TYPES.includes(mimeType as AllowedMimeType)) {
+    throw new Error('Choose a PNG, JPEG, or WebP image.')
+  }
+  if (blob.size > MAX_IMAGE_FILE_BYTES) {
+    throw new Error('Choose an image smaller than 20 MB.')
+  }
+  return createSourceImage(blob, fileName, mimeType as AllowedMimeType, credit)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -105,7 +118,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function readAnnotation(value: unknown, index: number, usedIds: Set<string>): GelAnnotation {
   if (!isRecord(value)) throw new Error(`Label ${index + 1} is invalid.`)
 
-  const { id, kind, x, y, label, bandSize, note, color } = value
+  const { id, kind, x, y, label, bandSize, bandSizeValue, bandSizeUnit, note, color, pointer, anchorX, anchorY } = value
   if (typeof id !== 'string' || !id || id.length > 120 || usedIds.has(id)) {
     throw new Error(`Label ${index + 1} has an invalid or repeated ID.`)
   }
@@ -119,15 +132,58 @@ function readAnnotation(value: unknown, index: number, usedIds: Set<string>): Ge
   if (typeof bandSize !== 'string' || bandSize.length > MAX_BAND_SIZE_LENGTH) {
     throw new Error(`Label ${index + 1} has an invalid band-size field.`)
   }
+  if (bandSizeValue !== undefined && (typeof bandSizeValue !== 'string' || bandSizeValue.length > MAX_BAND_SIZE_LENGTH)) {
+    throw new Error(`Label ${index + 1} has an invalid band-size value.`)
+  }
+  if (bandSizeUnit !== undefined && bandSizeUnit !== 'bp' && bandSizeUnit !== 'kDa' && bandSizeUnit !== 'custom') {
+    throw new Error(`Label ${index + 1} has an unknown band-size unit.`)
+  }
   if (typeof note !== 'string' || note.length > MAX_NOTE_LENGTH) {
     throw new Error(`Label ${index + 1} has an invalid note.`)
   }
   if (typeof color !== 'string' || !Object.hasOwn(ANNOTATION_COLORS, color)) {
     throw new Error(`Label ${index + 1} has an unknown label color.`)
   }
+  if (pointer !== undefined && typeof pointer !== 'boolean') {
+    throw new Error(`Label ${index + 1} has an invalid pointer setting.`)
+  }
+  if (pointer && kind !== 'band') {
+    throw new Error(`Label ${index + 1} has a pointer on a lane header.`)
+  }
+  if (anchorX !== undefined && (typeof anchorX !== 'number' || !Number.isFinite(anchorX) || anchorX < 0 || anchorX > 1)) {
+    throw new Error(`Label ${index + 1} has an invalid pointer position.`)
+  }
+  if (anchorY !== undefined && (typeof anchorY !== 'number' || !Number.isFinite(anchorY) || anchorY < 0 || anchorY > 1)) {
+    throw new Error(`Label ${index + 1} has an invalid pointer position.`)
+  }
 
   usedIds.add(id)
-  return { id, kind, x, y, label, bandSize, note, color: color as AnnotationColor }
+  const normalizedAnchorX = anchorX ?? (pointer ? x : undefined)
+  const normalizedAnchorY = anchorY ?? (pointer ? y : undefined)
+  return {
+    id,
+    kind,
+    x,
+    y,
+    label,
+    bandSize,
+    ...(bandSizeValue === undefined ? {} : { bandSizeValue }),
+    ...(bandSizeUnit === undefined ? {} : { bandSizeUnit }),
+    note,
+    color: color as AnnotationColor,
+    ...(pointer === undefined ? {} : { pointer }),
+    ...(normalizedAnchorX === undefined || normalizedAnchorY === undefined
+      ? {}
+      : { anchorX: normalizedAnchorX, anchorY: normalizedAnchorY }),
+  }
+}
+
+export function validateAnnotations(value: unknown): GelAnnotation[] {
+  if (!Array.isArray(value) || value.length > MAX_ANNOTATIONS) {
+    throw new Error(`A project can contain up to ${MAX_ANNOTATIONS} labels.`)
+  }
+  const usedIds = new Set<string>()
+  return value.map((annotation, index) => readAnnotation(annotation, index, usedIds))
 }
 
 function imageBlobFromDataUrl(value: unknown, expectedMimeType: unknown): { blob: Blob; mimeType: AllowedMimeType } {
@@ -159,6 +215,28 @@ function imageBlobFromDataUrl(value: unknown, expectedMimeType: unknown): { blob
   return { blob: new Blob([bytes], { type: mimeType }), mimeType }
 }
 
+function readImageCredit(value: unknown): GelImageCredit | undefined {
+  if (value === undefined) return undefined
+  if (!isRecord(value)) throw new Error('The image credit in this project is invalid.')
+  const { work, author, sourceUrl, license, licenseUrl } = value
+  if ([work, author, license].some(item => typeof item !== 'string' || !item.trim() || item.length > 240)) {
+    throw new Error('The image credit in this project is incomplete.')
+  }
+  const isHttpUrl = (value: unknown) => {
+    if (typeof value !== 'string' || value.length > 2_000) return false
+    try {
+      const url = new URL(value)
+      return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password
+    } catch {
+      return false
+    }
+  }
+  if (!isHttpUrl(sourceUrl) || !isHttpUrl(licenseUrl)) {
+    throw new Error('The image credit links in this project must be valid web links.')
+  }
+  return { work: work as string, author: author as string, sourceUrl: sourceUrl as string, license: license as string, licenseUrl: licenseUrl as string }
+}
+
 export async function readProjectFile(file: File): Promise<GelProject> {
   if (file.size > MAX_PROJECT_FILE_BYTES) throw new Error('Choose a project file smaller than 30 MB.')
 
@@ -174,17 +252,14 @@ export async function readProjectFile(file: File): Promise<GelProject> {
       throw new Error('The project is missing its original image details.')
     }
     const { blob, mimeType } = imageBlobFromDataUrl(sourceRecord.dataUrl, sourceRecord.mimeType)
-    const source = await createSourceImage(blob, sourceRecord.fileName, mimeType)
+    const credit = readImageCredit(sourceRecord.credit)
+    const source = await createSourceImage(blob, sourceRecord.fileName, mimeType, credit)
     sourceUrl = source.url
     if (sourceRecord.width !== source.width || sourceRecord.height !== source.height) {
       throw new Error('The image dimensions in the project do not match the embedded original.')
     }
 
-    if (!Array.isArray(contents.annotations) || contents.annotations.length > MAX_ANNOTATIONS) {
-      throw new Error(`A project can contain up to ${MAX_ANNOTATIONS} labels.`)
-    }
-    const usedIds = new Set<string>()
-    const annotations = contents.annotations.map((annotation, index) => readAnnotation(annotation, index, usedIds))
+    const annotations = validateAnnotations(contents.annotations)
     return { source, annotations }
   } catch (error) {
     if (sourceUrl) URL.revokeObjectURL(sourceUrl)
@@ -207,9 +282,7 @@ export async function blobToDataUrl(blob: Blob): Promise<string> {
 
 export async function createProjectJson(project: GelProject): Promise<Blob> {
   if (project.source.blob.size > MAX_IMAGE_FILE_BYTES) throw new Error('The original image is larger than 20 MB.')
-  if (project.annotations.length > MAX_ANNOTATIONS) throw new Error(`A project can contain up to ${MAX_ANNOTATIONS} labels.`)
-  const usedIds = new Set<string>()
-  const annotations = project.annotations.map((annotation, index) => readAnnotation(annotation, index, usedIds))
+  const annotations = validateAnnotations(project.annotations)
   const dataUrl = await blobToDataUrl(project.source.blob)
   const json = JSON.stringify({
     format: PROJECT_FORMAT,
@@ -220,6 +293,7 @@ export async function createProjectJson(project: GelProject): Promise<Blob> {
       width: project.source.width,
       height: project.source.height,
       dataUrl,
+      ...(project.source.credit ? { credit: project.source.credit } : {}),
     },
     annotations,
   }, null, 2)

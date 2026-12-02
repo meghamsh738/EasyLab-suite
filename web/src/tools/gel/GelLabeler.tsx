@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import './GelLabeler.css'
 import gelIcon from '../../assets/module-icons/gel.svg'
-import { labeledPngName, renderLabeledPng } from './exportPng'
-import { createProjectJson, loadImageFile, readProjectFile, safeImageName } from './project'
+import sgroeyPracticePhoto from './practice/sgroey-original.jpg?inline'
+import { getGelExportGeometry, labeledPngName, renderLabeledPng } from './exportPng'
+import { clearGelDraft, inspectGelDraft, readGelDraft, saveGelDraft } from './draft'
+import { createProjectJson, loadImageBlob, loadImageFile, readProjectFile, safeImageName } from './project'
 import {
   ANNOTATION_COLORS,
   MAX_ANNOTATIONS,
   MAX_BAND_SIZE_LENGTH,
+  MAX_EXPORT_MARGIN_PX,
   MAX_LABEL_LENGTH,
   MAX_NOTE_LENGTH,
   type AnnotationColor,
   type AnnotationKind,
   type GelAnnotation,
+  type GelImageCredit,
   type GelSourceImage,
 } from './types'
 
@@ -22,53 +26,49 @@ type GelProjectSaveAPI = {
   onPracticeDownload?: (callback: (fileName: string) => void) => () => void
 }
 type DownloadOutcome = 'completed' | 'started' | 'unconfirmed'
+type LocalDraftInfo = { savedAt: number; fileName: string; labelCount: number }
+type DraftSaveState = 'checking' | 'idle' | 'saving' | 'saved' | 'error'
+type BandSizeUnit = 'bp' | 'kDa' | 'custom'
+
+const SGROEY_CREDIT: GelImageCredit = {
+  work: 'GelDoc DNA gel electrophoresis photograph stained with ethidium bromide 07',
+  author: 'Sgroey',
+  sourceUrl: 'https://commons.wikimedia.org/wiki/File:GelDoc_DNA_gel_electrophoresis_photograph_stained_with_ethidium_bromide_07.jpg',
+  license: 'CC BY-SA 4.0',
+  licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+}
+
+const WORKSPACE_ART = `${import.meta.env.BASE_URL}workspace-art`
 
 async function makePracticeGel(): Promise<GelSourceImage> {
-  const canvas = document.createElement('canvas')
-  canvas.width = 880
-  canvas.height = 560
-  const context = canvas.getContext('2d')
-  if (!context) throw new Error('The practice image could not be drawn in this browser.')
+  const response = await fetch(sgroeyPracticePhoto)
+  if (!response.ok) throw new Error('The credited practice image could not be loaded.')
+  return loadImageBlob(await response.blob(), 'Sgroey-DNA-gel-practice.jpg', 'image/jpeg', SGROEY_CREDIT)
+}
 
-  const wash = context.createLinearGradient(0, 0, 0, canvas.height)
-  wash.addColorStop(0, '#18252a')
-  wash.addColorStop(1, '#26383d')
-  context.fillStyle = wash
-  context.fillRect(0, 0, canvas.width, canvas.height)
-  context.fillStyle = '#31484c'
-  context.fillRect(48, 38, canvas.width - 96, canvas.height - 76)
+function parseBandSize(value: string): { value: string; unit: BandSizeUnit } {
+  if (!value.trim()) return { value: '', unit: 'bp' }
+  const match = /^\s*([0-9]+(?:[.,][0-9]+)?)\s*(bp|kda)\s*$/i.exec(value)
+  if (match) return { value: match[1], unit: match[2].toLocaleLowerCase() === 'bp' ? 'bp' : 'kDa' }
+  return { value, unit: 'custom' }
+}
 
-  const laneLefts = [92, 222, 352, 482, 612, 742]
-  for (let lane = 0; lane < laneLefts.length; lane += 1) {
-    const left = laneLefts[lane]
-    context.fillStyle = lane % 2 ? '#3d5559' : '#354d51'
-    context.fillRect(left, 63, 54, 430)
-    context.fillStyle = '#6f8b8b'
-    context.fillRect(left + 23, 63, 2, 430)
+async function sameBlobBytes(first: Blob, second: Blob): Promise<boolean> {
+  if (first.size !== second.size) return false
+  const [firstBytes, secondBytes] = await Promise.all([first.arrayBuffer(), second.arrayBuffer()])
+  const left = new Uint8Array(firstBytes)
+  const right = new Uint8Array(secondBytes)
+  return left.every((byte, index) => byte === right[index])
+}
 
-    const bands = [
-      [120 + (lane % 3) * 20, 3 + (lane % 2)],
-      [232 + ((lane + 1) % 4) * 17, 4],
-      [346 + ((lane + 2) % 3) * 21, 3 + ((lane + 1) % 2)],
-      ...(lane % 2 ? [[430 + (lane % 3) * 12, 3]] : []),
-    ]
-    for (const [top, thickness] of bands) {
-      context.save()
-      context.shadowColor = '#b4f1dc99'
-      context.shadowBlur = 13
-      context.fillStyle = '#c3f1df'
-      context.fillRect(left + 5, top, 44, thickness)
-      context.restore()
-      context.fillStyle = '#d8faea'
-      context.fillRect(left + 8, top, 38, Math.max(2, thickness - 1))
+function readBandMeasurement(annotation: GelAnnotation): { value: string; unit: BandSizeUnit } {
+  if (annotation.bandSizeUnit) {
+    return {
+      value: annotation.bandSizeValue ?? (annotation.bandSizeUnit === 'custom' ? annotation.bandSize : parseBandSize(annotation.bandSize).value),
+      unit: annotation.bandSizeUnit,
     }
   }
-
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(result => result ? resolve(result) : reject(new Error('The practice image could not be encoded.')), 'image/png')
-  })
-  const url = URL.createObjectURL(blob)
-  return { fileName: 'practice-gel-sample.png', mimeType: 'image/png', blob, url, width: canvas.width, height: canvas.height }
+  return parseBandSize(annotation.bandSize)
 }
 
 function makeId(): string {
@@ -148,15 +148,25 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
   const [busy, setBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [displayScale, setDisplayScale] = useState(0)
+  const [viewMode, setViewMode] = useState<'home' | 'work'>('home')
+  const [draftInfo, setDraftInfo] = useState<LocalDraftInfo | null>(null)
+  const [draftSaveState, setDraftSaveState] = useState<DraftSaveState>(practice ? 'idle' : 'checking')
+  const [exportDialogOpen, setExportDialogOpen] = useState(false)
+  const [exportMargin, setExportMargin] = useState(0)
+  const [exportMarginEnabled, setExportMarginEnabled] = useState(false)
+  const [illustrationAvailable, setIllustrationAvailable] = useState(true)
   const stageRef = useRef<HTMLDivElement>(null)
   const imageInputRef = useRef<HTMLInputElement>(null)
   const projectInputRef = useRef<HTMLInputElement>(null)
   const dirtyRef = useRef(false)
+  const skipDraftAutosaveRef = useRef(false)
   const pendingAnnotationFocusRef = useRef<string | null>(null)
   const practiceMilestonesRef = useRef(new Set<number>())
   const lastPracticeStepRef = useRef(-1)
+  const practiceLabelMovedRef = useRef(false)
+  const practicePointerMovedRef = useRef(false)
 
-  const completePracticeMilestone = useCallback((milestone: 0 | 1 | 2 | 3) => {
+  const completePracticeMilestone = useCallback((milestone: 0 | 1 | 2 | 3 | 4 | 5) => {
     if (!practice) return
     practiceMilestonesRef.current.add(milestone)
     while (practiceMilestonesRef.current.has(lastPracticeStepRef.current + 1)) {
@@ -184,6 +194,57 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
   }, [source?.url])
 
   useEffect(() => {
+    if (practice) return
+    let active = true
+    void readGelDraft().then(saved => {
+      if (!active) {
+        if (saved) URL.revokeObjectURL(saved.project.source.url)
+        return
+      }
+      if (!saved) {
+        setDraftInfo(null)
+        setDraftSaveState('idle')
+        return
+      }
+      skipDraftAutosaveRef.current = true
+      setSource(saved.project.source)
+      setViewMode('work')
+      setAnnotations(saved.project.annotations)
+      setSelectedId(saved.project.annotations.find(annotation => annotation.kind === 'band')?.id ?? saved.project.annotations[0]?.id ?? null)
+      setPlacementMode(null)
+      dirtyRef.current = false
+      setDirty(false)
+      setDraftInfo(null)
+      setDraftSaveState('saved')
+      setNotice({ kind: 'success', message: `Local draft restored automatically from ${new Date(saved.savedAt).toLocaleString()}. The original image is still embedded.` })
+    }).catch(async error => {
+      if (!active) return
+      const info = await inspectGelDraft().catch(() => null)
+      if (!active) return
+      setDraftInfo(info)
+      setDraftSaveState('error')
+      setNotice({ kind: 'error', message: error instanceof Error ? error.message : 'The local draft could not be restored.' })
+    })
+    return () => { active = false }
+  }, [practice])
+
+  useEffect(() => {
+    if (practice || !source) return
+    if (skipDraftAutosaveRef.current) {
+      skipDraftAutosaveRef.current = false
+      return
+    }
+    setDraftSaveState('saving')
+    const timer = window.setTimeout(() => {
+      void saveGelDraft(source, annotations).then(() => {
+        setDraftSaveState('saved')
+        setDraftInfo({ savedAt: Date.now(), fileName: source.fileName, labelCount: annotations.length })
+      }).catch(() => setDraftSaveState('error'))
+    }, 500)
+    return () => window.clearTimeout(timer)
+  }, [annotations, practice, source])
+
+  useEffect(() => {
     if (!practice) return
     let cancelled = false
     void makePracticeGel().then(sample => {
@@ -192,12 +253,15 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
         return
       }
       setSource(sample)
+      setViewMode('work')
       setAnnotations([])
       setSelectedId(null)
       setPlacementMode(null)
+      practiceLabelMovedRef.current = false
+      practicePointerMovedRef.current = false
       dirtyRef.current = false
       setDirty(false)
-      setNotice({ kind: 'info', message: 'Fictional practice gel loaded. No experiment image is used.' })
+      setNotice({ kind: 'info', message: 'The credited public practice photo is ready. Your lab images remain private and are never used in practice.' })
     }).catch(error => {
       if (!cancelled) setNotice({ kind: 'error', message: error instanceof Error ? error.message : 'The practice image could not be created.' })
     })
@@ -211,7 +275,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
   useEffect(() => {
     const id = pendingAnnotationFocusRef.current
     if (!id) return
-    const annotationButton = stageRef.current?.querySelector<HTMLButtonElement>(`[data-annotation-id="${id}"]`)
+    const annotationButton = stageRef.current?.parentElement?.querySelector<HTMLButtonElement>(`[data-annotation-id="${id}"]`)
     annotationButton?.focus()
     pendingAnnotationFocusRef.current = null
   }, [annotations])
@@ -238,19 +302,98 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
   }, [practice])
 
   function confirmReplace(): boolean {
-    if (!dirtyRef.current) return true
-    return window.confirm('This gel project has unsaved changes. Choose Cancel to keep editing, or OK to replace it and discard those changes.')
+    if (dirtyRef.current) {
+      return window.confirm('This gel has changes that are not in an exported project file. Your local draft is saved on this device. Replace it anyway?')
+    }
+    if (!source && draftInfo) {
+      return window.confirm(`This replaces the saved local draft for “${draftInfo.fileName}” with the image or project you choose. Continue?`)
+    }
+    return true
   }
 
-  function handleBack(): void {
+  async function handleBack(): Promise<void> {
     if (practice) {
       updateDirty(false)
       onBack()
       return
     }
-    if (!confirmReplace()) return
+    if (source) {
+      try {
+        await saveGelDraft(source, annotations)
+        setDraftSaveState('saved')
+        setDraftInfo({ savedAt: Date.now(), fileName: source.fileName, labelCount: annotations.length })
+      } catch {
+        setDraftSaveState('error')
+        setNotice({ kind: 'error', message: 'Your local draft could not be saved. Stay here and download an editable project before leaving.' })
+        return
+      }
+    }
     updateDirty(false)
     onBack()
+  }
+
+  async function resumeLocalDraft(): Promise<void> {
+    setBusy(true)
+    setNotice(null)
+    try {
+      const saved = await readGelDraft()
+      if (!saved) {
+        setDraftInfo(null)
+        setNotice({ kind: 'info', message: 'There is no saved local Gel Labeler draft on this device.' })
+        return
+      }
+      skipDraftAutosaveRef.current = true
+      setSource(saved.project.source)
+      setViewMode('work')
+      setAnnotations(saved.project.annotations)
+      setSelectedId(saved.project.annotations[0]?.id ?? null)
+      setPlacementMode(null)
+      setDraftInfo(null)
+      setDraftSaveState('saved')
+      updateDirty(false)
+      setNotice({ kind: 'success', message: `Local draft resumed from ${new Date(saved.savedAt).toLocaleString()}. The original image is still embedded.` })
+    } catch (error) {
+      setDraftSaveState('error')
+      setNotice({ kind: 'error', message: error instanceof Error ? error.message : 'The local draft could not be resumed.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function forgetLocalDraft(): Promise<void> {
+    if (!draftInfo || !window.confirm(`Remove the saved local draft for “${draftInfo.fileName}” from this device?`)) return
+    setBusy(true)
+    try {
+      await clearGelDraft()
+      setDraftInfo(null)
+      setDraftSaveState('idle')
+      setNotice({ kind: 'success', message: 'The saved local Gel Labeler draft was removed from this device.' })
+    } catch (error) {
+      setNotice({ kind: 'error', message: error instanceof Error ? error.message : 'The local draft could not be removed.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function toggleSelectedPointer(): void {
+    const target = selectedAnnotation?.kind === 'band'
+      ? selectedAnnotation
+      : [...annotations].reverse().find(annotation => annotation.kind === 'band')
+    if (!target) {
+      setNotice({ kind: 'info', message: 'Add a band label first, then attach a pointer to its source band.' })
+      return
+    }
+    const enabling = !target.pointer
+    setSelectedId(target.id)
+    updateAnnotation(target.id, {
+      pointer: enabling,
+      ...(enabling ? { anchorX: target.anchorX ?? target.x, anchorY: target.anchorY ?? target.y } : {}),
+    })
+  }
+
+  function requestPngExport(): void {
+    if (!source || busy) return
+    setExportDialogOpen(true)
   }
 
   async function handleImageFile(file: File): Promise<void> {
@@ -261,6 +404,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
     try {
       const nextSource = await loadImageFile(file)
       setSource(nextSource)
+      setViewMode('work')
       setAnnotations([])
       setSelectedId(null)
       setPlacementMode(null)
@@ -274,24 +418,46 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
   }
 
   async function handleProjectFile(file: File): Promise<void> {
-    if (practice) return
     setBusy(true)
     setNotice(null)
     let projectUrl: string | null = null
     try {
       const project = await readProjectFile(file)
       projectUrl = project.source.url
-      if (!confirmReplace()) {
+      if (practice) {
+        const credit = project.source.credit
+        const sameCredit = credit?.work === SGROEY_CREDIT.work
+          && credit.author === SGROEY_CREDIT.author
+          && credit.sourceUrl === SGROEY_CREDIT.sourceUrl
+          && credit.license === SGROEY_CREDIT.license
+          && credit.licenseUrl === SGROEY_CREDIT.licenseUrl
+        const samePublicImage = sameCredit
+          && project.source.mimeType === 'image/jpeg'
+          && project.source.width === 1440
+          && project.source.height === 625
+          && await sameBlobBytes(project.source.blob, source?.blob ?? new Blob())
+        if (!samePublicImage) {
+          throw new Error('Practice can reopen only the credited training photo project. Your lab images stay private.')
+        }
+      } else if (!confirmReplace()) {
         URL.revokeObjectURL(project.source.url)
         return
       }
       setSource(project.source)
+      setViewMode('work')
       projectUrl = null
       setAnnotations(project.annotations)
-      setSelectedId(project.annotations[0]?.id ?? null)
+      setSelectedId(project.annotations.find(annotation => annotation.kind === 'band')?.id ?? project.annotations[0]?.id ?? null)
       setPlacementMode(null)
       updateDirty(false)
-      setNotice({ kind: 'success', message: `Editable project opened with its original image and ${project.annotations.length} ${project.annotations.length === 1 ? 'label' : 'labels'}.` })
+      const hasPointer = project.annotations.some(annotation => annotation.kind === 'band' && annotation.pointer)
+      const hasMeasuredBand = project.annotations.some(annotation => annotation.kind === 'band' && /\bbp$/i.test(annotation.bandSize.trim()))
+      const hasLaneAndBand = project.annotations.some(annotation => annotation.kind === 'lane')
+        && project.annotations.some(annotation => annotation.kind === 'band')
+      if (practice && hasPointer && hasMeasuredBand && hasLaneAndBand) completePracticeMilestone(4)
+      setNotice({ kind: 'success', message: practice
+        ? `Practice project reopened with the same original photo and ${project.annotations.length} editable labels.`
+        : `Editable project opened with its original image and ${project.annotations.length} ${project.annotations.length === 1 ? 'label' : 'labels'}.` })
     } catch (error) {
       setNotice({ kind: 'error', message: error instanceof Error ? error.message : 'The project could not be opened.' })
     } finally {
@@ -322,8 +488,10 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
       }
       const hasLaneAndBand = annotations.some(annotation => annotation.kind === 'lane')
         && annotations.some(annotation => annotation.kind === 'band')
-      if (practice && hasLaneAndBand && saved) {
-        completePracticeMilestone(2)
+      const hasPointer = annotations.some(annotation => annotation.kind === 'band' && annotation.pointer)
+      const hasMeasuredBand = annotations.some(annotation => annotation.kind === 'band' && /\bbp$/i.test(annotation.bandSize.trim()))
+      if (practice && hasLaneAndBand && hasPointer && hasMeasuredBand && saved) {
+        completePracticeMilestone(3)
       }
       updateDirty(false)
       setNotice({
@@ -344,27 +512,32 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
     setBusy(true)
     setNotice(null)
     try {
-      const blob = await renderLabeledPng(source, annotations)
+      const appliedMargin = exportMarginEnabled ? exportMargin : 0
+      const dimensions = getGelExportGeometry(source, annotations, appliedMargin)
+      const blob = await renderLabeledPng(source, annotations, appliedMargin)
       const fileName = labeledPngName(source.fileName)
       const electronApi = (window as Window & { electronAPI?: GelProjectSaveAPI }).electronAPI
       const downloaded = await downloadBlob(blob, fileName, practice, electronApi?.onPracticeDownload)
       const hasLaneAndBand = annotations.some(annotation => annotation.kind === 'lane')
         && annotations.some(annotation => annotation.kind === 'band')
-      if (practice && hasLaneAndBand && downloaded !== 'unconfirmed') {
-        completePracticeMilestone(3)
+      const hasPointer = annotations.some(annotation => annotation.kind === 'band' && annotation.pointer)
+      const hasMeasuredBand = annotations.some(annotation => annotation.kind === 'band' && /\bbp$/i.test(annotation.bandSize.trim()))
+      if (practice && hasLaneAndBand && hasPointer && hasMeasuredBand && downloaded !== 'unconfirmed') {
+        completePracticeMilestone(5)
       } else if (practice && downloaded === 'unconfirmed') {
         setNotice({ kind: 'info', message: 'The PNG export has not been confirmed yet. Your practice step remains open.' })
         return
       }
+      setExportDialogOpen(false)
       setNotice({
         kind: 'success',
         message: downloaded === 'started'
           ? dirtyRef.current
-            ? 'Labeled PNG download started at the original pixel size. The editable project still has unsaved changes.'
-            : 'Labeled PNG download started at the original pixel size.'
+            ? `Labeled PNG download started at ${dimensions.width.toLocaleString()} × ${dimensions.height.toLocaleString()} px. The editable project still has unsaved changes.`
+            : `Labeled PNG download started at ${dimensions.width.toLocaleString()} × ${dimensions.height.toLocaleString()} px.`
           : dirtyRef.current
-            ? 'Labeled PNG saved at the original pixel size. The editable project still has unsaved changes.'
-            : 'Labeled PNG saved at the original pixel size.',
+            ? `Labeled PNG saved at ${dimensions.width.toLocaleString()} × ${dimensions.height.toLocaleString()} px. The editable project still has unsaved changes.`
+            : `Labeled PNG saved at ${dimensions.width.toLocaleString()} × ${dimensions.height.toLocaleString()} px.`,
       })
     } catch (error) {
       setNotice({ kind: 'error', message: error instanceof Error ? error.message : 'The labeled PNG could not be downloaded.' })
@@ -387,7 +560,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
     setNotice({ kind: 'info', message: `Click the image to place a ${kind === 'lane' ? 'lane label' : 'band label'}, or press Enter or Space when the canvas is focused.` })
   }
 
-  function createAnnotation(kind: AnnotationKind, x: number, y: number, keyboardPlacement = false): void {
+  function createAnnotation(kind: AnnotationKind, x: number, y: number): void {
     if (busy || !source) return
     if (annotations.length >= MAX_ANNOTATIONS) {
       setNotice({ kind: 'error', message: `A project can contain up to ${MAX_ANNOTATIONS} labels.` })
@@ -404,14 +577,14 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
       bandSize: '',
       note: '',
       color: kind === 'lane' ? 'yellow' : 'mint',
+      ...(kind === 'band' ? { pointer: false, anchorX: x, anchorY: y } : {}),
     }
     pendingAnnotationFocusRef.current = annotation.id
     setAnnotations(current => [...current, annotation])
     setSelectedId(annotation.id)
     setPlacementMode(null)
     updateDirty(true)
-    if (practice && kind === 'lane' && keyboardPlacement) completePracticeMilestone(0)
-    if (kind === 'band') completePracticeMilestone(1)
+    if (practice && kind === 'lane') completePracticeMilestone(0)
     setNotice({ kind: 'info', message: `${annotation.label} placed. Use arrow keys to move it or edit its details.` })
   }
 
@@ -427,20 +600,36 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
     if (event.target !== event.currentTarget || !placementMode || busy) return
     if (event.key !== 'Enter' && event.key !== ' ') return
     event.preventDefault()
-    createAnnotation(placementMode, 0.5, 0.5, true)
+    createAnnotation(placementMode, 0.5, 0.5)
   }
 
   function updateAnnotation(id: string, changes: Partial<Omit<GelAnnotation, 'id'>>): void {
     if (busy) return
     setAnnotations(current => current.map(annotation => annotation.id === id ? { ...annotation, ...changes } : annotation))
     updateDirty(true)
+    const annotation = annotations.find(item => item.id === id)
+    if (practice && annotation?.kind === 'band' && (changes.pointer ?? annotation.pointer)) {
+      if ((changes.x !== undefined && changes.x !== annotation.x) || (changes.y !== undefined && changes.y !== annotation.y)) {
+        practiceLabelMovedRef.current = true
+      }
+      if ((changes.anchorX !== undefined && changes.anchorX !== (annotation.anchorX ?? annotation.x)) || (changes.anchorY !== undefined && changes.anchorY !== (annotation.anchorY ?? annotation.y))) {
+        practicePointerMovedRef.current = true
+      }
+      const nextX = changes.x ?? annotation.x
+      const nextY = changes.y ?? annotation.y
+      const anchorX = changes.anchorX ?? annotation.anchorX ?? annotation.x
+      const anchorY = changes.anchorY ?? annotation.anchorY ?? annotation.y
+      if (practiceLabelMovedRef.current && practicePointerMovedRef.current && Math.hypot(nextX - anchorX, nextY - anchorY) > 0.02) {
+        completePracticeMilestone(2)
+      }
+    }
   }
 
   function nudgeAnnotation(id: string, horizontal: number, vertical: number): boolean {
     const annotation = annotations.find(item => item.id === id)
     if (!annotation) return false
     const x = Math.min(1, Math.max(0, annotation.x + horizontal))
-    const y = Math.min(1, Math.max(0, annotation.y + vertical))
+    const y = annotation.kind === 'lane' ? annotation.y : Math.min(1, Math.max(0, annotation.y + vertical))
     if (x === annotation.x && y === annotation.y) return false
     updateAnnotation(id, {
       x,
@@ -467,6 +656,26 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
     })
   }
 
+  function moveLeaderWithPointer(event: PointerEvent<HTMLButtonElement>, id: string): void {
+    if (busy || placementMode || !source || !event.currentTarget.hasPointerCapture(event.pointerId)) return
+    event.preventDefault()
+    const bounds = stageRef.current?.getBoundingClientRect()
+    if (!bounds) return
+    updateAnnotation(id, {
+      anchorX: Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width)),
+      anchorY: Math.min(1, Math.max(0, (event.clientY - bounds.top) / bounds.height)),
+    })
+  }
+
+  function nudgeLeader(id: string, horizontal: number, vertical: number): void {
+    const annotation = annotations.find(item => item.id === id)
+    if (!annotation?.pointer) return
+    const anchorX = Math.min(1, Math.max(0, (annotation.anchorX ?? annotation.x) + horizontal))
+    const anchorY = Math.min(1, Math.max(0, (annotation.anchorY ?? annotation.y) + vertical))
+    if (anchorX === (annotation.anchorX ?? annotation.x) && anchorY === (annotation.anchorY ?? annotation.y)) return
+    updateAnnotation(id, { anchorX, anchorY })
+  }
+
   function handleAnnotationKeyDown(event: KeyboardEvent<HTMLButtonElement>, annotation: GelAnnotation): void {
     const step = event.shiftKey ? 0.05 : 0.01
     const moves: Record<string, [number, number]> = {
@@ -475,7 +684,9 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
       ArrowUp: [0, -step],
       ArrowDown: [0, step],
     }
-    const movement = moves[event.key]
+    const movement = annotation.kind === 'lane'
+      ? ({ ArrowLeft: [-step, 0], ArrowRight: [step, 0] } as Record<string, [number, number]>)[event.key]
+      : moves[event.key]
     if (movement) {
       event.preventDefault()
       nudgeAnnotation(annotation.id, movement[0], movement[1])
@@ -485,86 +696,200 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
     }
   }
 
+  function handleLeaderKeyDown(event: KeyboardEvent<HTMLButtonElement>, annotation: GelAnnotation): void {
+    const step = event.shiftKey ? 0.05 : 0.01
+    const moves: Record<string, [number, number]> = {
+      ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step],
+    }
+    const movement = moves[event.key]
+    if (!movement) return
+    event.preventDefault()
+    nudgeLeader(annotation.id, movement[0], movement[1])
+  }
+
+  function changeBandUnit(annotation: GelAnnotation, unit: BandSizeUnit): void {
+    const current = readBandMeasurement(annotation)
+    const value = unit === 'custom'
+      ? current.value
+      : /^\d+(?:[.,]\d+)?$/.test(current.value) ? current.value : ''
+    updateAnnotation(annotation.id, {
+      bandSizeUnit: unit,
+      bandSizeValue: value,
+      bandSize: value ? (unit === 'custom' ? value : `${value} ${unit}`) : '',
+    })
+    if (practice && unit === 'bp' && value.trim()) completePracticeMilestone(1)
+  }
+
+  function changeBandValue(annotation: GelAnnotation, value: string, unit: BandSizeUnit): void {
+    const limitedValue = value.slice(0, unit === 'custom' ? MAX_BAND_SIZE_LENGTH : MAX_BAND_SIZE_LENGTH - 5)
+    updateAnnotation(annotation.id, {
+      bandSizeUnit: unit,
+      bandSizeValue: limitedValue,
+      bandSize: limitedValue ? (unit === 'custom' ? limitedValue : `${limitedValue} ${unit}`) : '',
+    })
+    if (practice && unit === 'bp' && limitedValue.trim()) completePracticeMilestone(1)
+  }
+
+  const laneAnnotations = annotations.filter(annotation => annotation.kind === 'lane')
+  const exportGeometry = source ? getGelExportGeometry(source, annotations, exportMarginEnabled ? exportMargin : 0) : null
+  const draftStatusText: Record<DraftSaveState, string> = {
+    checking: 'Checking local draft…',
+    idle: draftInfo ? 'Draft ready to resume' : 'Drafts stay on this device',
+    saving: 'Saving local draft…',
+    saved: 'Local draft saved',
+    error: 'Local draft unavailable',
+  }
+  const getWorkspaceArt = (name: string, compact = false) => `${WORKSPACE_ART}/${name}${compact ? '-small' : ''}.svg`
+
+  function requestLaneFromHome(): void {
+    if (!source) {
+      setNotice({ kind: 'info', message: 'Choose an image first, then place lane headers above the lanes.' })
+      return
+    }
+    setViewMode('work')
+    addAnnotation('lane')
+  }
+
+  function requestPointerFromHome(): void {
+    if (!source) {
+      setNotice({ kind: 'info', message: 'Choose an image first, then add a band label and point it to its source band.' })
+      return
+    }
+    setViewMode('work')
+    if (bandCount) toggleSelectedPointer()
+    else addAnnotation('band')
+  }
+
   return (
     <main className="gel-labeler" aria-busy={busy}>
       <header className="gel-header">
-        <button className="gel-back" type="button" onClick={handleBack} disabled={busy} aria-label="Back to tools">
+        <button className="gel-back" type="button" onClick={() => void handleBack()} disabled={busy} aria-label="Back to tools">
           <span aria-hidden="true">←</span> Back to tools
         </button>
         <div className="gel-title-group">
           <div className="gel-title-line">
             <img className="gel-tool-icon" src={gelIcon} alt="" width="40" height="40" />
             <h1>Gel Labeler</h1>
-            {dirty && <span className="gel-unsaved">Unsaved changes</span>}
+            {dirty && <span className="gel-unsaved">Not exported</span>}
           </div>
           <p className="gel-subtitle">Add clear, editable labels to gel and blot images.</p>
         </div>
+        {!practice && <span className={`gel-draft-status gel-draft-${draftSaveState}`} role="status">{draftStatusText[draftSaveState]}</span>}
       </header>
 
-      <section className="gel-toolbar" aria-label="Image and project actions">
+      {source && viewMode === 'work' && <section className="gel-toolbar" aria-label="Image and project actions">
         {!practice && <div className="gel-toolbar-group">
-          {onStartPractice && <button className="gel-button gel-button-secondary" type="button" data-practice-anchor="gel-start-practice" onClick={onStartPractice}>Try practice lesson</button>}
-          <input
-            ref={imageInputRef}
-            className="gel-file-input"
-            type="file"
-            accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
-            aria-label="Choose gel or blot image"
-            onChange={event => {
-              const file = event.currentTarget.files?.[0]
-              if (file) void handleImageFile(file)
-              event.currentTarget.value = ''
-            }}
-          />
-          <button className="gel-button gel-button-primary" type="button" onClick={() => imageInputRef.current?.click()} disabled={busy}>
-            <svg className="gel-button-icon" aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M2.5 4.5h2l1-1.5h5l1 1.5h2a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1Z"/><circle cx="8" cy="8.5" r="2.5"/></svg> Choose image
+          <button className="gel-button gel-button-primary" type="button" onClick={() => imageInputRef.current?.click()} disabled={busy || draftSaveState === 'checking'}>
+            <svg className="gel-button-icon" aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M2.5 4.5h2l1-1.5h5l1 1.5h2a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1Z"/><circle cx="8" cy="8.5" r="2.5"/></svg> {source ? 'Choose another image' : 'Choose image'}
           </button>
-          <input
-            ref={projectInputRef}
-            className="gel-file-input"
-            type="file"
-            accept="application/json,.json"
-            aria-label="Open Gel Labeler project"
-            onChange={event => {
-              const file = event.currentTarget.files?.[0]
-              if (file) void handleProjectFile(file)
-              event.currentTarget.value = ''
-            }}
-          />
-          <button className="gel-button gel-button-secondary" type="button" onClick={() => projectInputRef.current?.click()} disabled={busy}>
+          <button className="gel-button gel-button-secondary" type="button" onClick={() => projectInputRef.current?.click()} disabled={busy || draftSaveState === 'checking'}>
             <svg className="gel-button-icon" aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M1.5 4.5h5l1.5 1.7h6.5v6.3h-13V4.5Z"/><path d="M1.5 6.2h13"/></svg> Open project
           </button>
         </div>}
-        <div className="gel-toolbar-group gel-toolbar-save" data-practice-anchor={practice ? 'gel-output-actions' : undefined}>
-          <button className="gel-button gel-button-secondary" type="button" data-practice-anchor={practice ? 'gel-save-project' : undefined} onClick={() => void handleSaveProject()} disabled={!source || busy}>
+        {source && <div className="gel-toolbar-group gel-toolbar-save" data-practice-anchor={practice ? 'gel-output-actions' : undefined}>
+          <button className="gel-button gel-button-secondary" type="button" data-practice-anchor={practice ? 'gel-save-project' : undefined} onClick={() => void handleSaveProject()} disabled={busy}>
             <svg className="gel-button-icon" aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M2 2.5h9l3 3v8H2v-11Z"/><path d="M5 2.5v4h6v-4M5 13v-4h6v4"/></svg> Save editable project
           </button>
-          <button className="gel-button gel-button-dark" type="button" data-practice-anchor={practice ? 'gel-export-png' : undefined} onClick={() => void handleExportPng()} disabled={!source || busy}>
+          {practice && <button className="gel-button gel-button-secondary" type="button" data-practice-anchor="gel-open-project" onClick={() => projectInputRef.current?.click()} disabled={busy}>Reopen saved practice project</button>}
+          <button className="gel-button gel-button-dark" type="button" data-practice-anchor={practice ? 'gel-export-png' : undefined} onClick={requestPngExport} disabled={busy}>
             <svg className="gel-button-icon" aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M8 2v8m-3-3 3 3 3-3M3 12.5h10"/></svg> Export labeled PNG
           </button>
-        </div>
-      </section>
+        </div>}
+      </section>}
+      {!practice && <input
+        ref={imageInputRef}
+        className="gel-file-input"
+        type="file"
+        accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+        aria-label="Choose gel or blot image"
+        onChange={event => {
+          const file = event.currentTarget.files?.[0]
+          if (file) void handleImageFile(file)
+          event.currentTarget.value = ''
+        }}
+      />}
+      <input
+        ref={projectInputRef}
+        className="gel-file-input"
+        type="file"
+        accept="application/json,.json"
+        aria-label={practice ? 'Open saved Gel Labeler practice project' : 'Open Gel Labeler project'}
+        onChange={event => {
+          const file = event.currentTarget.files?.[0]
+          if (file) void handleProjectFile(file)
+          event.currentTarget.value = ''
+        }}
+      />
 
-      {practice && <div className="gel-practice-banner" role="status"><strong>Practice mode</strong><span>This generated gel is fictional. Changes stay in this practice window.</span></div>}
+      {practice && <div className="gel-practice-banner" role="status"><strong>Practice mode</strong><span>This public training photo stays in this practice window. Your lab images remain private.</span><span className="gel-practice-credit">Image: <a href={SGROEY_CREDIT.sourceUrl} target="_blank" rel="noreferrer">{SGROEY_CREDIT.author} · Wikimedia Commons</a> · {SGROEY_CREDIT.license} (<a href={SGROEY_CREDIT.licenseUrl} target="_blank" rel="noreferrer">licence</a>)</span></div>}
       {notice && <div className={`gel-notice gel-notice-${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}>{notice.message}</div>}
 
-      {!source ? (
-        <section className="gel-empty-panel" aria-labelledby="gel-empty-title">
-          <div className="gel-empty-art" aria-hidden="true">
-            <span className="gel-art-lane gel-art-lane-one" />
-            <span className="gel-art-lane gel-art-lane-two" />
-            <span className="gel-art-lane gel-art-lane-three" />
-            <span className="gel-art-band gel-art-band-one" />
-            <span className="gel-art-band gel-art-band-two" />
-            <span className="gel-art-band gel-art-band-three" />
+      {source && viewMode === 'work' && <nav className="gel-quick-tools" aria-label="Gel shortcuts">
+        <span className="gel-quick-tools-label">Quick actions</span>
+        <button type="button" className="gel-quick-tool" data-testid="gel-lane-shortcut" onClick={() => addAnnotation('lane')} disabled={busy || Boolean(placementMode)}>
+          <span className="gel-quick-tool-icon">{illustrationAvailable ? <img src={getWorkspaceArt('lane-ruler', true)} alt="" onError={() => setIllustrationAvailable(false)} /> : '↕'}</span><span>Lane header</span>
+        </button>
+        <button type="button" className="gel-quick-tool" data-testid="gel-band-shortcut" onClick={() => addAnnotation('band')} disabled={busy || Boolean(placementMode)}>
+          <span className="gel-quick-tool-icon gel-quick-band-glyph" aria-hidden="true">━</span><span>Band label</span>
+        </button>
+        <button type="button" className="gel-quick-tool" data-testid="gel-pointer-shortcut" onClick={toggleSelectedPointer} disabled={busy || !bandCount} aria-pressed={Boolean(selectedAnnotation?.kind === 'band' && selectedAnnotation.pointer)}>
+          <span className="gel-quick-tool-icon">{illustrationAvailable ? <img src={getWorkspaceArt('pointer', true)} alt="" onError={() => setIllustrationAvailable(false)} /> : '↗'}</span><span>Source pointer</span>
+        </button>
+        <button type="button" className="gel-quick-tool" onClick={() => projectInputRef.current?.click()} disabled={busy}>
+          <span className="gel-quick-tool-icon">{illustrationAvailable ? <img src={getWorkspaceArt('folder', true)} alt="" onError={() => setIllustrationAvailable(false)} /> : '▱'}</span><span>Open project</span>
+        </button>
+        <button type="button" className="gel-quick-tool" data-testid="gel-home-shortcut" onClick={() => setViewMode('home')} disabled={busy}>
+          <span className="gel-quick-tool-icon">{illustrationAvailable ? <img src={getWorkspaceArt('imager', true)} alt="" onError={() => setIllustrationAvailable(false)} /> : '⌂'}</span><span>Tool home</span>
+        </button>
+        {onStartPractice && <button type="button" className="gel-quick-practice" onClick={onStartPractice} disabled={busy}>Try practice lesson</button>}
+      </nav>}
+
+      {!source || viewMode === 'home' ? (
+        <section className="gel-home" aria-labelledby="gel-empty-title">
+          <div className="gel-home-copy">
+            <p className="gel-eyebrow">GEL WORKSPACE</p>
+            <h2 id="gel-empty-title">Keep the band visible. Place the label beside it.</h2>
+            <p>Start with a local gel or blot image. Add lane headers, size labels and source pointers, then save an editable copy.</p>
+            <div className="gel-home-objects" aria-label="Gel Labeler tools">
+              <button className="gel-home-object gel-home-object-primary" type="button" onClick={() => imageInputRef.current?.click()} disabled={busy || draftSaveState === 'checking'}>
+                <span className="gel-home-object-art">{illustrationAvailable ? <img src={getWorkspaceArt('imager')} alt="" onError={() => setIllustrationAvailable(false)} /> : '◉'}</span><strong>Choose image</strong><small>Import a local gel or blot</small>
+              </button>
+              <button className="gel-home-object" type="button" onClick={requestLaneFromHome} disabled={busy}>
+                <span className="gel-home-object-art">{illustrationAvailable ? <img src={getWorkspaceArt('lane-ruler')} alt="" onError={() => setIllustrationAvailable(false)} /> : '↕'}</span><strong>Lane headers</strong><small>{source ? 'Place a lane label' : 'Choose an image first'}</small>
+              </button>
+              <button className="gel-home-object" type="button" onClick={requestPointerFromHome} disabled={busy}>
+                <span className="gel-home-object-art">{illustrationAvailable ? <img src={getWorkspaceArt('pointer')} alt="" onError={() => setIllustrationAvailable(false)} /> : '↗'}</span><strong>Band pointers</strong><small>{source ? bandCount ? 'Add or move a band pointer' : 'Add a band label and pointer' : 'Choose an image first'}</small>
+              </button>
+              <button className="gel-home-object" type="button" onClick={() => projectInputRef.current?.click()} disabled={busy || draftSaveState === 'checking'}>
+                <span className="gel-home-object-art">{illustrationAvailable ? <img src={getWorkspaceArt('folder')} alt="" onError={() => setIllustrationAvailable(false)} /> : '▱'}</span><strong>Open project</strong><small>Continue an editable copy</small>
+              </button>
+            </div>
+            {onStartPractice && <button className="gel-button gel-button-link gel-home-practice" type="button" data-practice-anchor="gel-start-practice" onClick={onStartPractice}>Try practice lesson</button>}
+            {source && <article className="gel-resume-card" aria-label="Current Gel Labeler work">
+              <span className="gel-resume-icon" aria-hidden="true">↻</span>
+              <div className="gel-resume-copy"><strong>Continue current work</strong><span>{source.fileName} · {source.width.toLocaleString()} × {source.height.toLocaleString()} px · {annotations.length} {annotations.length === 1 ? 'label' : 'labels'}</span></div>
+              <button className="gel-button gel-button-secondary" type="button" onClick={() => setViewMode('work')} disabled={busy}>Resume work</button>
+            </article>}
+            {!source && draftInfo && <article className="gel-resume-card" aria-label="Saved local draft">
+              <span className="gel-resume-icon" aria-hidden="true">↻</span>
+              <div className="gel-resume-copy"><strong>Pick up where you left off</strong><span>{draftInfo.fileName} · {draftInfo.labelCount} {draftInfo.labelCount === 1 ? 'label' : 'labels'} · saved {new Date(draftInfo.savedAt).toLocaleString()}</span></div>
+              <button className="gel-button gel-button-secondary" type="button" onClick={() => void resumeLocalDraft()} disabled={busy}>Resume draft</button>
+              <button className="gel-forget-draft" type="button" onClick={() => void forgetLocalDraft()} disabled={busy}>Remove saved draft</button>
+            </article>}
+            {!draftInfo && draftSaveState === 'checking' && <p className="gel-resume-loading" role="status">Checking this device for a saved draft…</p>}
+            <p className="gel-limit-note">Up to 20 MB · 24 megapixels · PNG, JPEG, WebP</p>
+            <p className="gel-home-privacy">Your original image and auto-saved draft stay on this device. Choose each action explicitly.</p>
           </div>
-          <div className="gel-empty-copy">
-            <h2 id="gel-empty-title">Label a gel or blot image</h2>
-            <p>Choose a PNG, JPEG, or WebP image from this device. Your original is kept inside the editable project file.</p>
-            <button className="gel-button gel-button-primary" type="button" onClick={() => imageInputRef.current?.click()} disabled={busy}>
-              Choose an image
-            </button>
-            <span className="gel-limit-note">Up to 20 MB · 24 megapixels · PNG, JPEG, WebP</span>
+          <div className="gel-home-visual">
+            {illustrationAvailable && <img className="gel-imager-art" src={getWorkspaceArt('imager')} alt="Illustrated gel imager" onError={() => setIllustrationAvailable(false)} />}
+            {!illustrationAvailable && <div className="gel-empty-art" aria-hidden="true">
+              <span className="gel-art-lane gel-art-lane-one" /><span className="gel-art-lane gel-art-lane-two" /><span className="gel-art-lane gel-art-lane-three" />
+              <span className="gel-art-band gel-art-band-one" /><span className="gel-art-band gel-art-band-two" /><span className="gel-art-band gel-art-band-three" />
+            </div>}
+            <figure className="gel-practice-preview">
+              <img src={sgroeyPracticePhoto} alt="Public DNA gel photograph used in guided practice" />
+              <figcaption>Guided practice photo · {SGROEY_CREDIT.author} · {SGROEY_CREDIT.license}</figcaption>
+            </figure>
           </div>
         </section>
       ) : (
@@ -578,6 +903,26 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
               <span className="gel-image-dimensions">{source.width.toLocaleString()} × {source.height.toLocaleString()} px</span>
             </div>
             <div className={`gel-stage-frame ${placementMode ? 'gel-stage-frame-placement' : ''}`}>
+              <div className="gel-image-board">
+                {laneAnnotations.length > 0 && <div className="gel-lane-headers" role="group" aria-label="Lane headers aligned to the image">
+                  {laneAnnotations.map(annotation => {
+                    const horizontalTransform = annotation.x < 0.12 ? '0%' : annotation.x > 0.88 ? '-100%' : '-50%'
+                    return <button
+                      key={annotation.id}
+                      className={`gel-lane-header ${selectedId === annotation.id ? 'gel-lane-header-selected' : ''}`}
+                      data-testid="gel-lane-header"
+                      data-annotation-id={annotation.id}
+                      data-practice-anchor={practice ? 'gel-lane-header' : undefined}
+                      type="button"
+                      disabled={busy}
+                      aria-pressed={selectedId === annotation.id}
+                      aria-label={`Lane header ${annotation.label}. Use left and right arrow keys to align it with a lane.`}
+                      style={{ left: `${annotation.x * 100}%`, transform: `translate(${horizontalTransform}, -50%)`, backgroundColor: ANNOTATION_COLORS[annotation.color].background, borderColor: ANNOTATION_COLORS[annotation.color].border }}
+                      onClick={() => setSelectedId(annotation.id)}
+                      onKeyDown={event => handleAnnotationKeyDown(event, annotation)}
+                    >{annotation.label}</button>
+                  })}
+                </div>}
               <div
                 ref={stageRef}
                 className={`gel-stage ${placementMode ? 'gel-stage-placement' : ''}`}
@@ -589,7 +934,43 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
                 onKeyDown={placeAnnotationByKeyboard}
               >
                 <img className="gel-source-image" src={source.url} alt={`Original gel or blot image: ${source.fileName}`} draggable="false" />
-                {annotations.map(annotation => {
+                <svg className="gel-leader-lines" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
+                  {annotations.filter(annotation => annotation.kind === 'band' && annotation.pointer).map(annotation => (
+                    <line
+                      key={annotation.id}
+                      x1={(annotation.anchorX ?? annotation.x) * 1000}
+                      y1={(annotation.anchorY ?? annotation.y) * 1000}
+                      x2={annotation.x * 1000}
+                      y2={annotation.y * 1000}
+                      stroke={ANNOTATION_COLORS[annotation.color].border}
+                      strokeWidth="3"
+                      vectorEffect="non-scaling-stroke"
+                      strokeLinecap="round"
+                    />
+                  ))}
+                </svg>
+                {annotations.filter(annotation => annotation.kind === 'band' && annotation.pointer).map(annotation => (
+                  <button
+                    key={`${annotation.id}-pointer`}
+                    type="button"
+                    className="gel-pointer-anchor"
+                    data-testid={selectedId === annotation.id ? 'gel-pointer-anchor' : undefined}
+                    data-practice-anchor={practice && selectedId === annotation.id ? 'gel-pointer-anchor' : undefined}
+                    disabled={busy}
+                    aria-label={`Pointer source for ${annotation.label}. Drag or use arrow keys to move this source point independently from its label.`}
+                    style={{ left: `${(annotation.anchorX ?? annotation.x) * 100}%`, top: `${(annotation.anchorY ?? annotation.y) * 100}%`, borderColor: ANNOTATION_COLORS[annotation.color].border }}
+                    onPointerDown={event => {
+                      event.stopPropagation()
+                      if (busy || placementMode) return
+                      setSelectedId(annotation.id)
+                      event.currentTarget.setPointerCapture(event.pointerId)
+                    }}
+                    onPointerMove={event => moveLeaderWithPointer(event, annotation.id)}
+                    onClick={event => { event.stopPropagation(); setSelectedId(annotation.id) }}
+                    onKeyDown={event => handleLeaderKeyDown(event, annotation)}
+                  ><span aria-hidden="true" /></button>
+                ))}
+                {annotations.filter(annotation => annotation.kind === 'band').map(annotation => {
                   const color = ANNOTATION_COLORS[annotation.color]
                   const horizontalTransform = annotation.x < 0.12 ? '0%' : annotation.x > 0.88 ? '-100%' : '-50%'
                   const verticalTransform = annotation.y < 0.12 ? '0%' : annotation.y > 0.88 ? '-100%' : '-50%'
@@ -604,7 +985,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
                       type="button"
                       disabled={busy}
                       aria-pressed={selectedId === annotation.id}
-                      aria-label={`${annotation.kind === 'lane' ? 'Lane label' : 'Band label'} ${annotation.label}. Use arrow keys to move, Shift plus arrow keys for a larger move, or Delete to remove.`}
+                      aria-label={`Band label ${annotation.label}. Use arrow keys to move, Shift plus arrow keys for a larger move, or Delete to remove.`}
                       style={{
                         left: `${annotation.x * 100}%`,
                         top: `${annotation.y * 100}%`,
@@ -631,10 +1012,12 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
                 })}
                 {annotations.length === 0 && !placementMode && <span className="gel-canvas-hint">Choose a label type, then click on the image</span>}
               </div>
+              </div>
             </div>
             <div className="gel-canvas-footer">
               <span><strong>{annotations.length}</strong> {annotations.length === 1 ? 'label' : 'labels'} · {laneCount} {laneCount === 1 ? 'lane' : 'lanes'} · {bandCount} {bandCount === 1 ? 'band' : 'bands'}</span>
             </div>
+            {source.credit && <p className="gel-source-attribution">Image: {source.credit.work} · {source.credit.author} · <a href={source.credit.sourceUrl} target="_blank" rel="noreferrer">Wikimedia Commons</a> · {source.credit.license} (<a href={source.credit.licenseUrl} target="_blank" rel="noreferrer">licence</a>)</p>}
           </section>
 
           <aside className="gel-inspector" aria-label="Label controls">
@@ -651,7 +1034,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
                   onClick={() => placementMode === 'lane' ? setPlacementMode(null) : addAnnotation('lane')}
                   disabled={!source || busy}
                   aria-pressed={placementMode === 'lane'}
-                ><span aria-hidden="true">↕</span><span><strong>Lane label</strong><small>{laneCount} placed</small></span></button>
+                ><span aria-hidden="true">↕</span><span><strong>Lane header</strong><small>{laneCount} placed</small></span></button>
                 <button
                   className={`gel-place-button ${placementMode === 'band' ? 'gel-place-button-active' : ''}`}
                   type="button"
@@ -697,10 +1080,58 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
                 </label>
                 {selectedAnnotation.kind === 'band' && (
                   <label className="gel-field">
-                    <span>Band size <small>optional</small></span>
-                    <input aria-label="Band size" type="text" maxLength={MAX_BAND_SIZE_LENGTH} value={selectedAnnotation.bandSize} placeholder="e.g. 42 kDa" disabled={busy} onChange={event => updateAnnotation(selectedAnnotation.id, { bandSize: event.currentTarget.value })} />
+                    <span>Band measurement <small>optional</small></span>
+                    <div className="gel-band-measurement">
+                      <select
+                        aria-label="Band size unit"
+                        data-testid="gel-band-size-unit"
+                        value={readBandMeasurement(selectedAnnotation).unit}
+                        disabled={busy}
+                        onChange={event => changeBandUnit(selectedAnnotation, event.currentTarget.value as BandSizeUnit)}
+                      >
+                        <option value="bp">DNA size (bp)</option>
+                        <option value="kDa">Protein mass (kDa)</option>
+                        <option value="custom">Free text</option>
+                      </select>
+                      <input
+                        aria-label="Band size"
+                        data-testid="gel-band-size-value"
+                        type="text"
+                        inputMode="decimal"
+                        maxLength={readBandMeasurement(selectedAnnotation).unit === 'custom' ? MAX_BAND_SIZE_LENGTH : MAX_BAND_SIZE_LENGTH - 5}
+                        value={readBandMeasurement(selectedAnnotation).value}
+                        placeholder={readBandMeasurement(selectedAnnotation).unit === 'bp' ? 'e.g. 500' : readBandMeasurement(selectedAnnotation).unit === 'kDa' ? 'e.g. 42' : 'e.g. 42 kDa'}
+                        disabled={busy}
+                        onChange={event => changeBandValue(selectedAnnotation, event.currentTarget.value, readBandMeasurement(selectedAnnotation).unit)}
+                      />
+                    </div>
+                    <small className="gel-field-help">The unit appears on the label and in the exported image.</small>
                   </label>
                 )}
+                {selectedAnnotation.kind === 'band' && <div className="gel-pointer-control">
+                  <label className="gel-pointer-toggle" data-practice-anchor={practice ? 'gel-enable-pointer' : undefined}>
+                    <input
+                      type="checkbox"
+                      data-testid="gel-pointer-enabled"
+                      checked={Boolean(selectedAnnotation.pointer)}
+                      disabled={busy}
+                      onChange={event => updateAnnotation(selectedAnnotation.id, {
+                        pointer: event.currentTarget.checked,
+                        ...(event.currentTarget.checked ? { anchorX: selectedAnnotation.anchorX ?? selectedAnnotation.x, anchorY: selectedAnnotation.anchorY ?? selectedAnnotation.y } : {}),
+                      })}
+                    />
+                    <span><strong>Show pointer to source band</strong><small>Move the dot separately from the label.</small></span>
+                  </label>
+                  {selectedAnnotation.pointer && <div className="gel-move-row gel-move-anchor">
+                    <span>Move source point</span>
+                    <div className="gel-nudge-buttons" role="group" aria-label="Move pointer source point">
+                      <button type="button" data-testid="gel-move-anchor-up" aria-label="Move pointer up" disabled={busy} onClick={() => nudgeLeader(selectedAnnotation.id, 0, -0.01)}>↑</button>
+                      <button type="button" data-testid="gel-move-anchor-left" aria-label="Move pointer left" disabled={busy} onClick={() => nudgeLeader(selectedAnnotation.id, -0.01, 0)}>←</button>
+                      <button type="button" data-testid="gel-move-anchor-down" aria-label="Move pointer down" disabled={busy} onClick={() => nudgeLeader(selectedAnnotation.id, 0, 0.01)}>↓</button>
+                      <button type="button" data-testid="gel-move-anchor-right" aria-label="Move pointer right" disabled={busy} onClick={() => nudgeLeader(selectedAnnotation.id, 0.01, 0)}>→</button>
+                    </div>
+                  </div>}
+                </div>}
                 <label className="gel-field">
                   <span>Notes <small>optional</small></span>
                   <textarea aria-label="Notes" rows={3} maxLength={MAX_NOTE_LENGTH} value={selectedAnnotation.note} placeholder="Add a short descriptive note" disabled={busy} onChange={event => updateAnnotation(selectedAnnotation.id, { note: event.currentTarget.value })} />
@@ -736,23 +1167,82 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
                   </div>
                 </fieldset>
                 <div className="gel-move-row">
-                  <span>Move label</span>
-                  <div className="gel-nudge-buttons" role="group" aria-label="Move selected label">
-                    <button type="button" aria-label="Move label up" disabled={busy} onClick={() => nudgeAnnotation(selectedAnnotation.id, 0, -0.01)}>↑</button>
-                    <button type="button" aria-label="Move label left" disabled={busy} onClick={() => nudgeAnnotation(selectedAnnotation.id, -0.01, 0)}>←</button>
-                    <button type="button" aria-label="Move label down" disabled={busy} onClick={() => nudgeAnnotation(selectedAnnotation.id, 0, 0.01)}>↓</button>
-                    <button type="button" aria-label="Move label right" disabled={busy} onClick={() => nudgeAnnotation(selectedAnnotation.id, 0.01, 0)}>→</button>
+                  <span>{selectedAnnotation.kind === 'lane' ? 'Move lane header' : 'Move label'}</span>
+                  <div className="gel-nudge-buttons" role="group" aria-label={selectedAnnotation.kind === 'lane' ? 'Move lane header' : 'Move selected label'}>
+                    {selectedAnnotation.kind === 'band' && <button type="button" aria-label="Move label up" disabled={busy} onClick={() => nudgeAnnotation(selectedAnnotation.id, 0, -0.01)}>↑</button>}
+                    <button type="button" aria-label={selectedAnnotation.kind === 'lane' ? 'Move lane header left' : 'Move label left'} disabled={busy} onClick={() => nudgeAnnotation(selectedAnnotation.id, -0.01, 0)}>←</button>
+                    {selectedAnnotation.kind === 'band' && <button type="button" aria-label="Move label down" disabled={busy} onClick={() => nudgeAnnotation(selectedAnnotation.id, 0, 0.01)}>↓</button>}
+                    <button type="button" aria-label={selectedAnnotation.kind === 'lane' ? 'Move lane header right' : 'Move label right'} disabled={busy} onClick={() => nudgeAnnotation(selectedAnnotation.id, 0.01, 0)}>→</button>
                   </div>
                 </div>
-                <p className="gel-keyboard-hint">Tip: select a label on the image and use arrow keys to move it. Hold Shift for a larger step.</p>
+                <p className="gel-keyboard-hint">Tip: select a label on the image and use arrow keys to move it. Hold Shift for a larger step. The pointer dot moves independently.</p>
                 <button className="gel-remove-label" type="button" disabled={busy} onClick={() => removeAnnotation(selectedAnnotation.id)}>Remove label</button>
               </section>
             )}
 
-            <div className="gel-local-note"><span aria-hidden="true">◉</span><p>Images and editable labels stay on this device. Download a project file to save and reopen your work.</p></div>
+            <div className="gel-local-note"><span aria-hidden="true">◉</span><p>Images and auto-saved drafts stay on this device. Download an editable project when you want a file to share or archive.</p></div>
           </aside>
         </div>
       )}
+      {exportDialogOpen && source && exportGeometry && <div className="gel-export-overlay">
+        <section
+          className="gel-export-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="gel-export-title"
+          data-testid="gel-export-dialog"
+          onKeyDown={event => { if (event.key === 'Escape' && !busy) setExportDialogOpen(false) }}
+        >
+          <div className="gel-export-dialog-top">
+                <div><p className="gel-eyebrow">PNG EXPORT</p><h2 id="gel-export-title">Review image size</h2></div>
+            <button type="button" className="gel-export-close" aria-label="Close export preview" onClick={() => setExportDialogOpen(false)} disabled={busy}>×</button>
+          </div>
+          <p className="gel-export-explainer">With no extra margin, the PNG stays at the original image dimensions. Lane headers and photo credit are printed inside the image bounds; add margin to move them into white space.</p>
+          <label className="gel-export-margin-toggle">
+            <input
+              type="checkbox"
+              checked={exportMarginEnabled}
+              disabled={busy}
+              onChange={event => {
+                const enabled = event.currentTarget.checked
+                setExportMarginEnabled(enabled)
+                if (enabled && exportMargin === 0) setExportMargin(64)
+              }}
+            />
+            <span>Add optional white margin around the image</span>
+          </label>
+          <label className="gel-field gel-export-margin-field">
+            <span>Additional margin on each side <small>pixels</small></span>
+            <input
+              aria-label="Additional export margin per side in pixels"
+              data-testid="gel-export-margin"
+              type="number"
+              min={0}
+              max={MAX_EXPORT_MARGIN_PX}
+              step={8}
+              value={exportMargin}
+              disabled={busy || !exportMarginEnabled}
+              onChange={event => {
+                const next = Math.max(0, Math.min(MAX_EXPORT_MARGIN_PX, Number(event.currentTarget.value) || 0))
+                setExportMargin(Math.round(next))
+              }}
+            />
+          </label>
+          <div className="gel-export-dimensions" data-testid="gel-export-preview" aria-live="polite">
+            <span>PNG dimensions</span>
+            <strong>{exportGeometry.width.toLocaleString()} × {exportGeometry.height.toLocaleString()} px</strong>
+            <small>{exportGeometry.headerHeight ? 'Lane-header overlay · ' : ''}{exportGeometry.footerHeight ? 'Photo-credit overlay · ' : ''}{exportGeometry.marginPx}px added per side</small>
+          </div>
+          {exportMarginEnabled && exportMargin < Math.max(exportGeometry.headerHeight, exportGeometry.footerHeight) && <p className="gel-export-credit">Use at least {Math.max(exportGeometry.headerHeight, exportGeometry.footerHeight)} px per side to keep both the lane header and photo credit in the white margin.</p>}
+          {source.credit && <p className="gel-export-credit">The public image credit and CC BY-SA 4.0 note will appear on the exported PNG.</p>}
+          <div className="gel-export-actions">
+            <button type="button" className="gel-button gel-button-secondary" onClick={() => setExportDialogOpen(false)} disabled={busy}>Cancel</button>
+            <button type="button" className="gel-button gel-button-dark" data-testid="gel-export-confirm" data-practice-anchor={practice ? 'gel-export-confirm' : undefined} onClick={() => void handleExportPng()} disabled={busy}>
+              {busy ? 'Exporting…' : `Export ${exportGeometry.width.toLocaleString()} × ${exportGeometry.height.toLocaleString()} PNG`}
+            </button>
+          </div>
+        </section>
+      </div>}
     </main>
   )
 }

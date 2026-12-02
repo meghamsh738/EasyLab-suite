@@ -5,6 +5,7 @@ export const MAX_IMAGE_FILE_BYTES = 20 * 1024 * 1024
 export const MAX_PROJECT_FILE_BYTES = 30 * 1024 * 1024
 export const MAX_IMAGE_PIXELS = 24_000_000
 export const MAX_IMAGE_SIDE = 12_000
+export const MAX_EXPORT_MARGIN_PX = 500
 export const MAX_ANNOTATIONS = 200
 export const MAX_LABEL_LENGTH = 80
 export const MAX_BAND_SIZE_LENGTH = 36
@@ -19,6 +20,15 @@ export const ANNOTATION_COLORS = {
 
 export type AnnotationColor = keyof typeof ANNOTATION_COLORS
 export type AnnotationKind = 'lane' | 'band'
+export type BandSizeUnit = 'bp' | 'kDa' | 'custom'
+
+export type GelImageCredit = {
+  work: string
+  author: string
+  sourceUrl: string
+  license: string
+  licenseUrl: string
+}
 
 export type GelAnnotation = {
   id: string
@@ -27,8 +37,14 @@ export type GelAnnotation = {
   y: number
   label: string
   bandSize: string
+  bandSizeValue?: string
+  bandSizeUnit?: BandSizeUnit
   note: string
   color: AnnotationColor
+  /** Optional point that a band callout refers to; absent in legacy projects. */
+  pointer?: boolean
+  anchorX?: number
+  anchorY?: number
 }
 
 export type GelSourceImage = {
@@ -38,6 +54,7 @@ export type GelSourceImage = {
   url: string
   width: number
   height: number
+  credit?: GelImageCredit
 }
 
 export type GelProject = {

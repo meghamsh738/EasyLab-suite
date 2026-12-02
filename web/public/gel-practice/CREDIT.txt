@@ -1,0 +1,12 @@
+Gel Labeler guided-practice image
+
+Title: GelDoc DNA gel electrophoresis photograph stained with ethidium bromide 07
+Author: Sgroey
+Source: https://commons.wikimedia.org/wiki/File:GelDoc_DNA_gel_electrophoresis_photograph_stained_with_ethidium_bromide_07.jpg
+Original photograph: https://upload.wikimedia.org/wikipedia/commons/7/7f/GelDoc_DNA_gel_electrophoresis_photograph_stained_with_ethidium_bromide_07.jpg
+Licence: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+Licence text: https://creativecommons.org/licenses/by-sa/4.0/
+
+The original photograph is bundled unchanged as the default guided-practice image. The app adds editable annotations only when the learner labels or exports it. Any exported adaptation must keep this credit and be shared under CC BY-SA 4.0 or a compatible licence.
+
+The image is public training material. EasyLab never uploads it, reads user image files, or adds lab images to practice mode.
