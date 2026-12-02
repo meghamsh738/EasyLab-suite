@@ -1,8 +1,13 @@
 async function openWorkspaceDestination(moduleId, actionId) {
   const textOf = (element) => (element?.innerText || element?.textContent || '').replace(/\s+/g, ' ').trim();
-  const findVisible = (selector, predicate = () => true) =>
+  const opened = (message = '', activeId = actionId) => {
+    const result = { ok: true, activeId };
+    if (message) result.message = message;
+    return result;
+  };
+  const findVisible = (selector, predicate = () => true, includeDisabled = false) =>
     Array.from(document.querySelectorAll(selector)).find((element) => {
-      if (!element || element.hidden || element.disabled || element.getAttribute('aria-hidden') === 'true') return false;
+      if (!element || element.hidden || (!includeDisabled && element.disabled) || element.getAttribute('aria-hidden') === 'true') return false;
       const style = window.getComputedStyle ? window.getComputedStyle(element) : null;
       if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;
       return predicate(element);
@@ -33,6 +38,7 @@ async function openWorkspaceDestination(moduleId, actionId) {
 
   let target = null;
   let message = '';
+  let activeId = actionId;
 
   if (moduleId === 'labnotebook') {
     if (actionId === 'today') {
@@ -51,7 +57,7 @@ async function openWorkspaceDestination(moduleId, actionId) {
       }
       clickIfNeeded(target);
       await new Promise((resolve) => setTimeout(resolve, 80));
-      return { ok: true, message: 'Opened the saved entry for today.' };
+      return opened('Opened the saved entry for today.');
     }
     if (actionId === 'calendar') {
       const calendar = findVisible('[data-testid="calendar"]');
@@ -60,7 +66,7 @@ async function openWorkspaceDestination(moduleId, actionId) {
       if (toggle?.getAttribute('aria-expanded') === 'false') clickIfNeeded(toggle);
       await new Promise((resolve) => setTimeout(resolve, 40));
       focusAndScroll(calendar);
-      return { ok: true };
+      return opened();
     }
     const filesTab = findVisible('[role="tab"][aria-label="Files"]') || findVisible('[data-testid="mobile-nav-files"]');
     if (!clickIfNeeded(filesTab)) return { ok: false, message: 'The notebook Files destination is not available.' };
@@ -70,16 +76,34 @@ async function openWorkspaceDestination(moduleId, actionId) {
 
   if (moduleId === 'cdna') {
     const navNames = { recipe: '1. Recipe', samples: '2. Samples', preparation: '3. Review & export' };
-    if (!await clickNavText('.workflow-nav nav button', (text) => text.startsWith(navNames[actionId]))) {
+    const sampleField = () => findVisible('textarea[aria-label="Sample table"]');
+    if (actionId === 'preparation' && !findVisible('textarea[aria-label="Sample table"]')?.value?.trim()) {
+      if (!await clickNavText('.workflow-nav nav button', (text) => text.startsWith(navNames.samples))) {
+        return { ok: false, message: 'The cDNA sample step is not available.' };
+      }
+      target = sampleField();
+      if (!target) target = findVisible('h2', (element) => textOf(element).startsWith(navNames.samples));
+      activeId = 'samples';
+      message = 'Add or load a sample list before preparing the reaction.';
+    } else if (!await clickNavText('.workflow-nav nav button', (text) => text.startsWith(navNames[actionId]))) {
       return { ok: false, message: 'The cDNA preparation step is not available.' };
-    }
-    const headingNames = { recipe: '1. Recipe', samples: '2. Samples', preparation: '3. Review & export' };
-    target = findVisible('h2', (element) => textOf(element).startsWith(headingNames[actionId]))
-      || findVisible('.workflow-nav nav button[aria-current="step"]');
-    if (actionId === 'preparation') {
-      const text = textOf(document.body);
-      if (/results need recalculation after the latest changes/i.test(text)) {
-        message = 'Preparation review is not ready yet. Review the current sample list and calculate it in the app.';
+    } else {
+      const headingNames = { recipe: '1. Recipe', samples: '2. Samples', preparation: '3. Review & export' };
+      target = actionId === 'samples' ? sampleField() : null;
+      target = target || findVisible('h2', (element) => textOf(element).startsWith(headingNames[actionId]))
+        || findVisible('.workflow-nav nav button[aria-current="step"]');
+      if (actionId === 'preparation') {
+        const pageText = textOf(document.body);
+        if (/results need recalculation after the latest changes/i.test(pageText)) {
+          target = findVisible('button', (element) => textOf(element) === 'Recalculate') || target;
+          message = 'Recalculate the current sample list before reviewing the preparation.';
+        } else if (/need correction|do not prepare until this sample/i.test(pageText)) {
+          if (await clickNavText('.workflow-nav nav button', (text) => text.startsWith(navNames.samples))) {
+            target = sampleField() || findVisible('h2', (element) => textOf(element).startsWith(navNames.samples));
+            activeId = 'samples';
+            message = 'Resolve the flagged sample details in the sample list before preparing the reaction.';
+          }
+        }
       }
     }
   }
@@ -92,45 +116,118 @@ async function openWorkspaceDestination(moduleId, actionId) {
       export: '[data-testid="output-card"]',
     };
     target = findVisible(selectors[actionId]);
-    if (target && actionId === 'mix' && findVisible('[data-testid="template-budget-empty"]')) {
-      message = 'Recompute the plan to see its master mix totals.';
+    const reviewGate = findVisible('[data-testid="plan-review-gate"]');
+    const computeButton = findVisible('[data-testid="calculate-btn"]');
+    const needsLayout = !reviewGate;
+    const routeToCompute = (text, nextId = 'plate') => {
+      target = computeButton || target;
+      activeId = nextId;
+      message = text;
+    };
+    if ((actionId === 'plate' || actionId === 'mix') && needsLayout) {
+      routeToCompute(actionId === 'plate'
+        ? 'Compute the plan to create its plate layout.'
+        : 'Compute the plan to see its master mix totals.');
     }
-    if (target && actionId === 'export') {
-      const disabledExport = ['[data-testid="analysis-handoff-btn"]', '[data-testid="export-mix-csv-btn"]']
-        .some((selector) => Array.from(document.querySelectorAll(selector)).some((element) => element.disabled));
-      if (disabledExport) message = 'Finish and review the plan before exporting.';
+    if (actionId === 'export' && target) {
+      const recipeBlock = findVisible('[data-testid="recipe-finalization-block"]');
+      const templateBlock = findVisible('[data-testid="template-finalization-block"]');
+      const templateField = findVisible('[data-testid="template-available-volume"]');
+      const reviewCheck = findVisible('[data-testid="plan-review-confirmation"]');
+      if (needsLayout) {
+        routeToCompute('Compute the plan before exporting it.');
+      } else if (recipeBlock) {
+        target = findVisible('[data-testid="genes-card"]') || recipeBlock;
+        activeId = 'plate';
+        message = 'Resolve the reaction recipe or transfer issues, then compute the plan again.';
+      } else if (templateBlock) {
+        target = templateField || templateBlock;
+        activeId = 'export';
+        message = 'Correct the template availability values shown here, recompute, and review the updated totals.';
+      } else if (reviewCheck && !reviewCheck.checked) {
+        target = reviewCheck.closest('label') || reviewCheck;
+        activeId = 'export';
+        message = 'Review the sample IDs, recipe, plate layout, and available stock, then confirm the review before exporting.';
+      } else if (findVisible('[data-testid="analysis-handoff-btn"]', () => true, true)?.disabled) {
+        routeToCompute('Recompute the current plan before exporting it.');
+      }
     }
   }
 
   if (moduleId === 'qpcr-analysis') {
-    const names = { import: 'Import', wells: 'Review wells', methods: 'Methods', results: 'Results' };
-    let radio = findVisible('[data-testid="stSidebar"] [role="radiogroup"] label', (element) =>
-      textOf(element).includes(names[actionId]),
-    );
-    if (!radio) {
-      const expand = findVisible('button[data-testid="stExpandSidebarButton"]');
-      if (expand) {
-        clickIfNeeded(expand);
-        await new Promise((resolve) => setTimeout(resolve, 80));
-        radio = findVisible('[data-testid="stSidebar"] [role="radiogroup"] label', (element) =>
-          textOf(element).includes(names[actionId]),
-        );
+    const steps = {
+      import: { name: 'Import', number: '1' },
+      wells: { name: 'Review wells', number: '3' },
+      methods: { name: 'Methods', number: '4' },
+      results: { name: 'Results', number: '5' },
+    };
+    const selectQpcrStep = async (name, number) => {
+      let radio = findVisible('[data-testid="stSidebar"] [role="radiogroup"] label', (element) => textOf(element).includes(name));
+      if (!radio) {
+        const expand = findVisible('button[data-testid="stExpandSidebarButton"]');
+        if (expand) {
+          clickIfNeeded(expand);
+          await new Promise((resolve) => setTimeout(resolve, 80));
+          radio = findVisible('[data-testid="stSidebar"] [role="radiogroup"] label', (element) => textOf(element).includes(name));
+        }
       }
-    }
-    if (!clickIfNeeded(radio)) return { ok: false, message: 'The qPCR Analysis step selector is not available.' };
-    const expectedStep = { import: '1', wells: '3', methods: '4', results: '5' }[actionId];
-    let stepReady = false;
-    for (let attempt = 0; attempt < 30; attempt += 1) {
-      target = findVisible('.qpcr-active-step');
-      if (target?.getAttribute('data-step') === expectedStep) {
-        stepReady = true;
-        break;
+      if (!clickIfNeeded(radio)) return false;
+      for (let attempt = 0; attempt < 30; attempt += 1) {
+        target = findVisible('.qpcr-active-step');
+        if (target?.getAttribute('data-step') === number) return true;
+        await new Promise((resolve) => setTimeout(resolve, 100));
       }
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      return false;
+    };
+    const importTarget = () => findVisible('[data-testid="stFileUploader"]', (element) => textOf(element).includes('Instrument Results or well tables'))
+      || findVisible('label', (element) => textOf(element).includes('Instrument Results or well tables'))
+      || findVisible('.qpcr-active-step');
+    const focusQpcrStep = (stepName) => {
+      if (stepName === 'Import') return importTarget();
+      if (stepName === 'Map samples' || stepName === 'Review wells') {
+        return findVisible('[data-testid="stDataFrame"]') || findVisible('[role="grid"]') || findVisible('.qpcr-active-step');
+      }
+      if (stepName === 'Methods') {
+        return findVisible('[data-testid="stMain"] select') || findVisible('main select') || findVisible('.qpcr-active-step');
+      }
+      return findVisible('.qpcr-active-step');
+    };
+    if (!await selectQpcrStep(steps[actionId].name, steps[actionId].number)) {
+      return { ok: false, message: 'qPCR Analysis is still opening that step. Try again when it has finished loading.' };
     }
-    if (!stepReady) return { ok: false, message: 'qPCR Analysis is still opening that step. Try again when it has finished loading.' };
-    if (actionId !== 'import' && /Import and confirm a well table first/i.test(textOf(document.body))) {
-      message = 'Import and confirm a well table before continuing to this step.';
+    if (actionId === 'import') {
+      target = importTarget();
+    } else if (/Import and confirm a well table first/i.test(textOf(document.body))) {
+      await selectQpcrStep('Import', '1');
+      target = importTarget();
+      activeId = 'import';
+      message = 'Import and confirm a well table before continuing.';
+    } else if (actionId === 'results' && findVisible('button', (element) => textOf(element) === 'Calculate reviewed results', true)?.disabled) {
+      const sidebar = findVisible('[data-testid="stSidebar"]');
+      const summary = textOf(sidebar).match(/Approved steps:\s*(.*?)(?:Undo|Reset|Open saved experiment|Local storage|Practice data|$)/i);
+      const approved = new Set((summary?.[1] || '').split('·').map((item) => item.trim()).filter(Boolean));
+      const missing = ['Import', 'Map samples', 'Review wells', 'Methods'].find((name) => !approved.has(name)) || 'Methods';
+      const step = missing === 'Import' ? { name: 'Import', number: '1', id: 'import' }
+        : missing === 'Map samples' ? { name: 'Map samples', number: '2', id: 'wells' }
+          : missing === 'Review wells' ? { name: 'Review wells', number: '3', id: 'wells' }
+            : { name: 'Methods', number: '4', id: 'methods' };
+      if (!await selectQpcrStep(step.name, step.number)) {
+        return { ok: false, message: 'qPCR Analysis is still opening the required review step.' };
+      }
+      target = focusQpcrStep(step.name);
+      activeId = step.id;
+      message = `Complete the ${missing} step before calculating results.`;
+    } else if (actionId === 'results') {
+      const resultsTable = findVisible('[data-testid="stDataFrame"]') || findVisible('[role="grid"]');
+      const calcButton = findVisible('button', (element) => textOf(element) === 'Calculate reviewed results');
+      if (!resultsTable && calcButton) {
+        target = calcButton;
+        message = 'Review the earlier steps, then calculate the results here.';
+      } else {
+        target = resultsTable || findVisible('.qpcr-active-step');
+      }
+    } else {
+      target = focusQpcrStep(steps[actionId].name);
     }
   }
 
@@ -141,42 +238,112 @@ async function openWorkspaceDestination(moduleId, actionId) {
       curve: { nav: 'Review fit', heading: 'Review the curve' },
       results: { nav: 'Concentrations', heading: 'Review concentrations' },
     };
-    if (!await clickNavText('.workflow-nav nav button', (text) => text.includes(steps[actionId].nav))) {
-      return { ok: false, message: 'The ELISA review step is not available.' };
-    }
+    const selectElisaStep = async (stepName) => clickNavText('.workflow-nav nav button', (text) => text.includes(stepName));
+    const approvalComplete = (index) => {
+      const button = findVisible('.workflow-nav nav button', (element) => textOf(element).includes(steps[Object.keys(steps)[index]].nav));
+      return textOf(button?.querySelector?.('.step-number')) === '✓';
+    };
+    const focusElisaConfirm = (stepName) => {
+      const labels = {
+        'Import & map': 'Confirm import and mapping',
+        'Standards & blanks': 'Confirm standards and blanks',
+        'Review fit': 'Approve reviewed fit',
+        Concentrations: 'Confirm concentration review',
+      };
+      return findVisible('button', (element) => textOf(element) === labels[stepName])
+        || findVisible('h2,h3', (element) => textOf(element).includes(stepName));
+    };
+    const focusElisaImport = () => findVisible('textarea[aria-label="Reader output"]')
+      || findVisible('label.file-button', (element) => textOf(element).includes('Choose reader file'))
+      || findVisible('h3', (element) => textOf(element) === 'Import reader output');
+    const importDataPresent = () => {
+      const input = document.querySelector('textarea[aria-label="Reader output"]');
+      return Boolean(input?.value?.trim());
+    };
+    const routeElisaImport = async (why) => {
+      if (!await selectElisaStep('Import & map')) return false;
+      target = focusElisaImport();
+      activeId = 'plate';
+      message = why;
+      return true;
+    };
+    const routeElisaReview = async (stepName, id, why) => {
+      if (!await selectElisaStep(stepName)) return false;
+      target = focusElisaConfirm(stepName);
+      activeId = id;
+      message = why;
+      return true;
+    };
     if (actionId === 'plate') {
+      if (!await selectElisaStep('Import & map')) return { ok: false, message: 'The ELISA import and plate step is not available.' };
+      if (!importDataPresent()) {
+        target = focusElisaImport();
+        message = 'Import reader output before arranging the plate wells.';
+      } else {
+        const summary = findVisible('details > summary', (element) => textOf(element).includes('Arrange samples, standards and blanks on the plate'));
+        if (summary && summary.parentElement?.open !== true) clickIfNeeded(summary);
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        target = findVisible('[data-testid="plate-card"]') || focusElisaConfirm('Import & map');
+      }
+    } else if (!approvalComplete(0)) {
+      if (!await selectElisaStep('Import & map')) return { ok: false, message: 'The ELISA import step is not available.' };
+      target = importDataPresent() ? focusElisaConfirm('Import & map') : focusElisaImport();
+      activeId = 'plate';
+      message = importDataPresent()
+        ? 'Confirm the imported reader rows and well mapping before continuing.'
+        : 'Import reader output before reviewing standards, curves, or concentrations.';
+    } else if (actionId !== 'standards' && !approvalComplete(1)) {
+      if (!await routeElisaReview('Standards & blanks', 'standards', 'Confirm the standard levels and blank choices before reviewing the curve.')) {
+        return { ok: false, message: 'The ELISA standards step is not available.' };
+      }
+    } else if (actionId === 'results' && !approvalComplete(2)) {
+      if (!await routeElisaReview('Review fit', 'curve', 'Review and approve the fitted curve before reviewing concentrations.')) {
+        return { ok: false, message: 'The ELISA curve review step is not available.' };
+      }
+    } else if (!await selectElisaStep(steps[actionId].nav)) {
+      return { ok: false, message: 'The ELISA review step is not available.' };
+    } else if (actionId === 'plate') {
       const summary = findVisible('details > summary', (element) => textOf(element).includes('Arrange samples, standards and blanks on the plate'));
       if (summary && summary.parentElement?.open !== true) clickIfNeeded(summary);
       await new Promise((resolve) => setTimeout(resolve, 60));
       target = findVisible('[data-testid="plate-card"]');
     } else {
-      const heading = findVisible('h2,h3', (element) => textOf(element) === steps[actionId].heading);
-      target = heading?.closest('section') || heading;
-    }
-    if (actionId === 'standards' && /Confirm the imported rows and mapping first/i.test(textOf(document.body))) {
-      message = 'Import and map the reader rows first. You can inspect the standards settings now.';
-    }
-    if (actionId === 'curve' || actionId === 'results') {
-      const approvalLabel = actionId === 'curve' ? 'Approve reviewed fit' : 'Confirm concentration review';
-      const approvalButton = Array.from(document.querySelectorAll('button')).find((element) => textOf(element) === approvalLabel);
-      if (approvalButton?.disabled) message = actionId === 'curve'
-        ? 'Review the reader rows and confirm standards and blanks before approving this fit.'
-        : 'Complete the earlier reviews before confirming concentrations.';
+      target = findVisible('h2,h3', (element) => textOf(element) === steps[actionId].heading)?.closest('section')
+        || findVisible('h2,h3', (element) => textOf(element) === steps[actionId].heading);
+      if (actionId === 'results' && !approvalComplete(3)) {
+        target = focusElisaConfirm('Concentrations') || target;
+        message = 'Confirm the concentration review before finalizing this results step.';
+      }
     }
   }
 
   if (moduleId === 'animal-pairing') {
-    if (actionId === 'roster') target = findVisible('[data-testid="animal-data-input"]');
+    const roster = () => findVisible('[data-testid="animal-data-input"]');
+    const hasRoster = () => Boolean(roster()?.value?.trim());
+    if (actionId === 'roster') target = roster();
     if (actionId === 'groups') {
       const groupsTab = findVisible('[data-testid="mode-distribute"]');
       if (!clickIfNeeded(groupsTab)) return { ok: false, message: 'The Groups view is not available.' };
       await new Promise((resolve) => setTimeout(resolve, 60));
-      target = findVisible('[data-testid="allocation-settings"]') || findVisible('[data-testid="mode-distribute"]');
+      if (!hasRoster()) {
+        target = roster();
+        activeId = 'roster';
+        message = 'Add or load animal rows before setting up groups.';
+      } else {
+        target = findVisible('[data-testid="allocation-settings"]') || findVisible('[data-testid="mode-distribute"]');
+      }
     }
     if (actionId === 'review') {
-      target = findVisible('[data-testid="pairing-results-panel"]');
-      if (target && /Results will appear here after processing|No valid allocation found/i.test(textOf(target))) {
-        message = 'Load or paste a roster, then process it to create a review.';
+      const results = findVisible('[data-testid="pairing-results-panel"]');
+      if (!hasRoster()) {
+        target = roster();
+        activeId = 'roster';
+        message = 'Add or load an animal roster before processing it for review.';
+      } else if (results && /Results will appear here after processing/i.test(textOf(results))) {
+        target = findVisible('[data-testid="process-btn"]');
+        message = 'Process this roster to create its group or pairing review.';
+      } else {
+        target = results;
       }
     }
   }
@@ -189,31 +356,57 @@ async function openWorkspaceDestination(moduleId, actionId) {
     if (actionId === 'targets') target = findVisible('[data-testid="desired-genotype-input"]');
     if (actionId === 'candidates') {
       target = findVisible('[data-testid="breeding-results-panel"]');
-      if (target && /Waiting|Review candidates/i.test(textOf(target)) && !/Pairs that can produce/i.test(textOf(target))) {
-        message = 'Load parent records and review the target before candidates can be shown.';
+      const parentCount = textOf(document.body).match(/Loaded breeders:\s*(\d+)/i);
+      if (Number(parentCount?.[1] || 0) === 0) {
+        target = findVisible('[data-testid="breeding-use-example-toggle"]')?.closest('.sidebar-section')
+          || findVisible('[data-testid="breeders-upload-field"]')?.closest('.sidebar-section')
+          || target;
+        activeId = 'parents';
+        message = 'Load parent records before reviewing breeding candidates.';
+      } else if (target && !/Pairs that can produce|Review candidates/i.test(textOf(target))) {
+        target = findVisible('[data-testid="process-btn"]') || target;
+        message = 'Review the target conditions and run the pairing step to create candidates.';
       }
     }
   }
 
   if (moduleId === 'ymaze') {
-    if (actionId === 'arms') {
-      target = findVisible('[data-testid="ymaze-assignment-table"]') || findVisible('[data-testid="ymaze-settings-section"]');
-      if (!findVisible('[data-testid="ymaze-assignment-table"]')) message = 'Generate a schedule to see each animal’s assigned exit arm.';
-    }
-    if (actionId === 'schedule') {
+    const animalInput = () => findVisible('[data-testid="ymaze-animal-input"]');
+    const hasAnimals = () => Boolean(animalInput()?.value?.trim());
+    const hasSchedule = () => Boolean(findVisible('[data-testid="ymaze-day-table"]') || findVisible('[data-testid="ymaze-assignment-table"]'));
+    const routeToAnimals = () => {
+      target = animalInput();
+      activeId = null;
+      message = 'Enter animal data before generating and reviewing a schedule.';
+    };
+    const routeToGenerate = () => {
+      target = findVisible('[data-testid="generate-btn"]');
+      activeId = 'schedule';
+      message = 'Generate a schedule before reviewing its arms and day tables.';
+    };
+    if (!hasAnimals()) {
+      routeToAnimals();
+    } else if (!hasSchedule()) {
+      routeToGenerate();
+    } else if (actionId === 'arms') {
+      target = findVisible('[data-testid="ymaze-assignment-table"]') || findVisible('[aria-label="Learning exit arm counts"]');
+    } else if (actionId === 'schedule') {
       const dayHeading = findVisible('h2', (element) => textOf(element) === 'Days');
-      target = dayHeading?.closest('.today-card') || findVisible('[data-testid="ymaze-results-panel"]');
-      if (!findVisible('[data-testid="ymaze-day-table"]')) message = 'Enter animal data and generate a schedule to view the day tables.';
-    }
-    if (actionId === 'review') {
-      target = findVisible('[data-testid="ymaze-review-lock-btn"]') || findVisible('[data-testid="ymaze-results-panel"]') || findVisible('[data-testid="generate-btn"]');
-      if (!findVisible('[data-testid="ymaze-review-lock-btn"]')) message = 'Generate a schedule before reviewing it. The review button is never pressed by this shortcut.';
+      target = dayHeading?.closest('.today-card') || findVisible('[data-testid="ymaze-day-table"]');
+    } else if (actionId === 'review') {
+      const review = document.querySelector('[data-testid="ymaze-review-lock-btn"]');
+      if (review?.disabled && /Inputs changed\. Generate again/i.test(textOf(document.body))) {
+        routeToGenerate();
+        message = 'The roster or settings changed. Generate the schedule again before reviewing it.';
+      } else {
+        target = findVisible('[data-testid="ymaze-review-lock-btn"]') || findVisible('[data-testid="ymaze-results-panel"]');
+      }
     }
   }
 
   if (!target) return { ok: false, message: 'This destination is not available in the current screen.' };
   focusAndScroll(target);
-  return message ? { ok: true, message } : { ok: true };
+  return opened(message, activeId);
 }
 
 function recoverableWorkspaceDestination(moduleId, actionId) {
