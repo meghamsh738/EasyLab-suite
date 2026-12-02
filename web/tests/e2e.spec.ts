@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { BUILTIN_LESSONS } from '../src/tools/practice-builtins'
 
 const modules = ['labnotebook', 'cdna', 'qpcr-planner', 'qpcr-analysis', 'elisa-analysis', 'animal-pairing', 'breeding', 'ymaze', 'gel-labeler', 'lab-inventory']
 const practiceLabels: Record<string, string> = {
@@ -99,12 +100,12 @@ test('web practice opens a separate built-in example and Show me focuses the hig
   await expect(laneButton).toHaveClass(/practice-spotlight/)
 
   await practiceWindow.evaluate(() => window.dispatchEvent(new CustomEvent('easylab-practice-progress', { detail: { id: 'gel-labeler', step: 1 } })))
-  await expect(practiceWindow.getByText('Step 1 of 4')).toBeVisible()
+  await expect(practiceWindow.getByText(`Step 1 of ${BUILTIN_LESSONS['gel-labeler'].steps.length}`)).toBeVisible()
   await practiceWindow.getByRole('button', { name: 'Place lane label' }).click()
   const stage = practiceWindow.getByTestId('gel-stage')
   await expect(stage).toBeFocused()
   await stage.press('Enter')
-  await expect(practiceWindow.getByText('Step 2 of 4')).toBeVisible()
+  await expect(practiceWindow.getByText(`Step 2 of ${BUILTIN_LESSONS['gel-labeler'].steps.length}`)).toBeVisible()
   await practiceWindow.close()
 })
 
