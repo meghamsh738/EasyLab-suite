@@ -1,0 +1,261 @@
+{
+  "schemaVersion": 1,
+  "assets": [
+    {
+      "id": "chemicals",
+      "label": "Amber reagent bottles",
+      "workspace": "Inventory",
+      "action": "Browse and edit reagent stock; export the stock table.",
+      "large": "chemicals.svg",
+      "small": "chemicals-small.svg"
+    },
+    {
+      "id": "supplies",
+      "label": "Consumables tote",
+      "workspace": "Inventory",
+      "action": "Browse lab consumables and track remaining stock.",
+      "large": "supplies.svg",
+      "small": "supplies-small.svg"
+    },
+    {
+      "id": "surgery-cart",
+      "label": "Surgery-room cart",
+      "workspace": "Inventory",
+      "action": "Open supplies stored in the surgery room, including chemicals.",
+      "large": "surgery-cart.svg",
+      "small": "surgery-cart-small.svg"
+    },
+    {
+      "id": "freezer",
+      "label": "Freezer",
+      "workspace": "Inventory",
+      "action": "Browse cold-storage locations and their contents.",
+      "large": "freezer.svg",
+      "small": "freezer-small.svg"
+    },
+    {
+      "id": "room",
+      "label": "Room corner",
+      "workspace": "Inventory",
+      "action": "Browse all supplies assigned to a lab room.",
+      "large": "room.svg",
+      "small": "room-small.svg"
+    },
+    {
+      "id": "folder",
+      "label": "File folder",
+      "workspace": "Shared",
+      "action": "Open a saved file, report or export.",
+      "large": "folder.svg",
+      "small": "folder-small.svg"
+    },
+    {
+      "id": "shelf",
+      "label": "Reagent shelf",
+      "workspace": "Inventory",
+      "action": "Browse supplies arranged on a shelf or storage zone.",
+      "large": "shelf.svg",
+      "small": "shelf-small.svg"
+    },
+    {
+      "id": "clipboard",
+      "label": "Clipboard",
+      "workspace": "Shared",
+      "action": "Review or enter a short checklist.",
+      "large": "clipboard.svg",
+      "small": "clipboard-small.svg"
+    },
+    {
+      "id": "imager",
+      "label": "Gel imager",
+      "workspace": "Gel Labeler",
+      "action": "Open an image to place gel lanes and band labels.",
+      "large": "imager.svg",
+      "small": "imager-small.svg"
+    },
+    {
+      "id": "lane-ruler",
+      "label": "Lane guide ruler",
+      "workspace": "Gel Labeler",
+      "action": "Align the lane guide to a gel image.",
+      "large": "lane-ruler.svg",
+      "small": "lane-ruler-small.svg"
+    },
+    {
+      "id": "pointer",
+      "label": "Selection pointer",
+      "workspace": "Gel Labeler",
+      "action": "Switch back to selecting and moving labels.",
+      "large": "pointer.svg",
+      "small": "pointer-small.svg"
+    },
+    {
+      "id": "notebook",
+      "label": "Lab notebook",
+      "workspace": "Lab Notebook",
+      "action": "Open a dated experiment entry.",
+      "large": "notebook.svg",
+      "small": "notebook-small.svg"
+    },
+    {
+      "id": "calendar",
+      "label": "Desk calendar",
+      "workspace": "Shared",
+      "action": "Choose a date or browse scheduled work.",
+      "large": "calendar.svg",
+      "small": "calendar-small.svg"
+    },
+    {
+      "id": "photo-sleeve",
+      "label": "Gel photo sleeve",
+      "workspace": "Lab Notebook",
+      "action": "Attach or review a saved image in an entry.",
+      "large": "photo-sleeve.svg",
+      "small": "photo-sleeve-small.svg"
+    },
+    {
+      "id": "recipe",
+      "label": "Reaction recipe",
+      "workspace": "cDNA Calculator",
+      "action": "Open a reaction recipe and review the mix.",
+      "large": "recipe.svg",
+      "small": "recipe-small.svg"
+    },
+    {
+      "id": "tube-rack",
+      "label": "Sample tube rack",
+      "workspace": "cDNA Calculator / qPCR Planner",
+      "action": "Review or enter sample tubes.",
+      "large": "tube-rack.svg",
+      "small": "tube-rack-small.svg"
+    },
+    {
+      "id": "worksheet",
+      "label": "Calculation worksheet",
+      "workspace": "cDNA Calculator",
+      "action": "Open a calculation worksheet.",
+      "large": "worksheet.svg",
+      "small": "worksheet-small.svg"
+    },
+    {
+      "id": "plate",
+      "label": "96-well plate",
+      "workspace": "qPCR Planner",
+      "action": "Set up a plate layout.",
+      "large": "plate.svg",
+      "small": "plate-small.svg"
+    },
+    {
+      "id": "mix-tube",
+      "label": "Mix tube",
+      "workspace": "qPCR Planner",
+      "action": "Review a calculated master-mix volume.",
+      "large": "mix-tube.svg",
+      "small": "mix-tube-small.svg"
+    },
+    {
+      "id": "instrument-file",
+      "label": "Instrument file",
+      "workspace": "qPCR Analysis",
+      "action": "Open an instrument export for review.",
+      "large": "instrument-file.svg",
+      "small": "instrument-file-small.svg"
+    },
+    {
+      "id": "well-map",
+      "label": "Well map",
+      "workspace": "qPCR Analysis",
+      "action": "Review a plate map alongside instrument results.",
+      "large": "well-map.svg",
+      "small": "well-map-small.svg"
+    },
+    {
+      "id": "plot",
+      "label": "Results plot",
+      "workspace": "qPCR Analysis",
+      "action": "Open a results plot.",
+      "large": "plot.svg",
+      "small": "plot-small.svg"
+    },
+    {
+      "id": "plate-reader",
+      "label": "Plate reader",
+      "workspace": "ELISA Analysis",
+      "action": "Load or review an ELISA plate-reader export.",
+      "large": "plate-reader.svg",
+      "small": "plate-reader-small.svg"
+    },
+    {
+      "id": "standards",
+      "label": "Standard tubes",
+      "workspace": "ELISA Analysis",
+      "action": "Review standards selected for the curve.",
+      "large": "standards.svg",
+      "small": "standards-small.svg"
+    },
+    {
+      "id": "curve",
+      "label": "Standard curve",
+      "workspace": "ELISA Analysis",
+      "action": "Review a standard curve.",
+      "large": "curve.svg",
+      "small": "curve-small.svg"
+    },
+    {
+      "id": "roster",
+      "label": "Animal roster",
+      "workspace": "Animal Pairing",
+      "action": "Open the current animal cohort roster.",
+      "large": "roster.svg",
+      "small": "roster-small.svg"
+    },
+    {
+      "id": "group-trays",
+      "label": "Group trays",
+      "workspace": "Animal Pairing",
+      "action": "Compare available group or housing trays.",
+      "large": "group-trays.svg",
+      "small": "group-trays-small.svg"
+    },
+    {
+      "id": "lock-sheet",
+      "label": "Locked record",
+      "workspace": "Animal Pairing / Y-Maze",
+      "action": "Review a protected or locked record.",
+      "large": "lock-sheet.svg",
+      "small": "lock-sheet-small.svg"
+    },
+    {
+      "id": "breeder-cards",
+      "label": "Breeder cards",
+      "workspace": "Breeding Pair Selector",
+      "action": "Compare eligible breeder cards.",
+      "large": "breeder-cards.svg",
+      "small": "breeder-cards-small.svg"
+    },
+    {
+      "id": "pedigree",
+      "label": "Pedigree",
+      "workspace": "Breeding Pair Selector",
+      "action": "Review a pedigree overview.",
+      "large": "pedigree.svg",
+      "small": "pedigree-small.svg"
+    },
+    {
+      "id": "paired-cards",
+      "label": "Pair cards",
+      "workspace": "Breeding Pair Selector",
+      "action": "Compare a selected pair side by side.",
+      "large": "paired-cards.svg",
+      "small": "paired-cards-small.svg"
+    },
+    {
+      "id": "maze",
+      "label": "Y-maze",
+      "workspace": "Y-Maze Randomizer",
+      "action": "Open a maze schedule or trial assignment.",
+      "large": "maze.svg",
+      "small": "maze-small.svg"
+    }
+  ]
+}
