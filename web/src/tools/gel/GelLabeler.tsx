@@ -858,9 +858,8 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
       {!source || viewMode === 'home' ? (
         <section className="gel-home" aria-labelledby="gel-empty-title">
           <div className="gel-home-copy">
-            <p className="gel-eyebrow">GEL WORKSPACE</p>
-            <h2 id="gel-empty-title">Keep the band visible. Place the label beside it.</h2>
-            <p>Start with a local gel or blot image. Add lane headers, size labels and source pointers, then save an editable copy.</p>
+            <h2 id="gel-empty-title">Start labeling</h2>
+            <p>Open your image or continue a saved project.</p>
             <label className="gel-task-search">Find a task<input type="search" placeholder="Search Gel Labeler" value={taskSearch} onChange={event => setTaskSearch(event.currentTarget.value)} /></label>
             <div className="gel-home-objects" aria-label="Gel Labeler tools">
               {visibleTasks.map(task => <button key={task.art} className={task.art === 'imager' ? 'gel-home-object gel-home-object-primary' : 'gel-home-object'} type="button" onClick={task.open} disabled={task.disabled}>
@@ -869,7 +868,6 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
               </button>)}
             </div>
             {!visibleTasks.length && <p role="status">No matching tasks. Try another word.</p>}
-            {onStartPractice && <button className="gel-button gel-button-link gel-home-practice" type="button" data-practice-anchor="gel-start-practice" onClick={onStartPractice}>Try practice lesson</button>}
             {source && <article className="gel-resume-card" aria-label="Current Gel Labeler work">
               <span className="gel-resume-icon" aria-hidden="true">↻</span>
               <div className="gel-resume-copy"><strong>Continue current work</strong><span>{source.fileName} · {source.width.toLocaleString()} × {source.height.toLocaleString()} px · {annotations.length} {annotations.length === 1 ? 'label' : 'labels'}</span></div>
@@ -883,18 +881,13 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
             </article>}
             {!draftInfo && draftSaveState === 'checking' && <p className="gel-resume-loading" role="status">Checking this device for a saved draft…</p>}
             <p className="gel-limit-note">Up to 20 MB · 24 megapixels · PNG, JPEG, WebP</p>
-            <p className="gel-home-privacy">Your original image and auto-saved draft stay on this device. Choose each action explicitly.</p>
           </div>
           <div className="gel-home-visual">
-            {illustrationAvailable && <img className="gel-imager-art" src={getWorkspaceArt('imager')} alt="Illustrated gel imager" onError={() => setIllustrationAvailable(false)} />}
-            {!illustrationAvailable && <div className="gel-empty-art" aria-hidden="true">
-              <span className="gel-art-lane gel-art-lane-one" /><span className="gel-art-lane gel-art-lane-two" /><span className="gel-art-lane gel-art-lane-three" />
-              <span className="gel-art-band gel-art-band-one" /><span className="gel-art-band gel-art-band-two" /><span className="gel-art-band gel-art-band-three" />
-            </div>}
             <figure className="gel-practice-preview">
               <img src={sgroeyPracticePhoto} alt="Public DNA gel photograph used in guided practice" />
-              <figcaption>Guided practice photo · {SGROEY_CREDIT.author} · {SGROEY_CREDIT.license}</figcaption>
+              <figcaption>Practice photograph · {SGROEY_CREDIT.author} · {SGROEY_CREDIT.license}</figcaption>
             </figure>
+            {onStartPractice && <button className="gel-button gel-button-secondary" type="button" data-practice-anchor="gel-start-practice" onClick={onStartPractice}>Try practice lesson</button>}
           </div>
         </section>
       ) : (
