@@ -70,6 +70,7 @@ test('Lab Inventory keeps stock changes and restores a portable backup', async (
   await lowStockItem.getByRole('button', { name: 'Receive', exact: true }).click()
   await dialog.getByTestId('inventory-adjust-amount').fill('2')
   await dialog.getByTestId('inventory-adjust-save').click()
+  await expect(dialog).toBeHidden()
   await openInventory(page)
   await expect(page.getByRole('article', { name: 'Fictional buffer, 4 mL' })).toBeVisible()
 

@@ -67,6 +67,87 @@ test('Lab Inventory migrates a v1 backup without changing stock IDs or amounts',
   expect(migrated.rooms.some((entry: { name: string }) => entry.name === 'Lab')).toBe(true)
 })
 
+test('Inventory keeps the saved stock after a quota failure and retries the pending change', async ({ page }) => {
+  await openInventory(page)
+  await addItem(page, {
+    'Item name': 'Retry PBS',
+    Category: 'Reagent',
+    Room: 'Lab',
+    'Storage location': 'Fridge B',
+    Unit: 'mL',
+    'Amount in stock': '4',
+    'Reorder point': '1',
+  }, 1)
+  const savedBefore = await page.evaluate(storageKey => JSON.parse(localStorage.getItem(storageKey)!), STORAGE_KEY)
+  await page.evaluate(storageKey => {
+    const storagePrototype = Storage.prototype
+    const originalSetItem = storagePrototype.setItem
+    let failNext = true
+    storagePrototype.setItem = function (key, value) {
+      if (key === storageKey && failNext) {
+        failNext = false
+        throw new DOMException('Storage quota exceeded', 'QuotaExceededError')
+      }
+      return originalSetItem.call(this, key, value)
+    }
+  }, STORAGE_KEY)
+
+  await page.getByTestId('inventory-receive').click()
+  const dialog = page.getByTestId('inventory-dialog')
+  await dialog.getByTestId('inventory-adjust-amount').fill('2')
+  await dialog.getByTestId('inventory-adjust-save').click()
+  await expect(page.locator('.li-message[role="alert"]').filter({ hasText: 'Inventory is read-only right now.' }))
+    .toContainText('The browser could not save this change.')
+  const retryButton = dialog.getByRole('button', { name: 'Retry save', exact: true })
+  await expect(retryButton).toBeVisible()
+  const afterFailure = await page.evaluate(storageKey => JSON.parse(localStorage.getItem(storageKey)!), STORAGE_KEY)
+  expect(afterFailure).toEqual(savedBefore)
+
+  await retryButton.click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('article', { name: 'Retry PBS, 6 mL' })).toBeVisible()
+  const afterRetry = await page.evaluate(storageKey => JSON.parse(localStorage.getItem(storageKey)!), STORAGE_KEY)
+  expect(afterRetry.items[0]).toMatchObject({ id: savedBefore.items[0].id, amount: 6 })
+  expect(afterRetry.history[0]).toMatchObject({ itemId: savedBefore.items[0].id, action: 'received', amountAfter: 6 })
+})
+
+test('Inventory waits for a pending stock save before returning to tools', async ({ page }) => {
+  await openInventory(page)
+  await addItem(page, {
+    'Item name': 'Locked PBS',
+    Category: 'Reagent',
+    Room: 'Lab',
+    'Storage location': 'Fridge B',
+    Unit: 'mL',
+    'Amount in stock': '4',
+    'Reorder point': '1',
+  }, 1)
+  await page.evaluate(async storageKey => {
+    const lockWindow = window as Window & { releaseInventoryTestLock?: () => void }
+    let markAcquired!: () => void
+    const acquired = new Promise<void>(resolve => { markAcquired = resolve })
+    const holdLock = new Promise<void>(resolve => { lockWindow.releaseInventoryTestLock = resolve })
+    void navigator.locks.request(`${storageKey}:write`, { mode: 'exclusive' }, async () => {
+      markAcquired()
+      await holdLock
+    })
+    await acquired
+  }, STORAGE_KEY)
+
+  await page.getByTestId('inventory-toggle-sheet').click()
+  const categoryCell = page.getByLabel('Category for Locked PBS', { exact: true })
+  await categoryCell.fill('Updated reagent')
+  await categoryCell.press('Enter')
+  await expect(page.getByText('Saving changes…', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Back to tools', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Lab Inventory', exact: true })).toBeVisible()
+
+  await page.evaluate(() => (window as Window & { releaseInventoryTestLock?: () => void }).releaseInventoryTestLock?.())
+  await expect(page.getByRole('button', { name: 'Open Lab Inventory', exact: true })).toBeVisible()
+  const saved = await page.evaluate(storageKey => JSON.parse(localStorage.getItem(storageKey)!), STORAGE_KEY)
+  expect(saved.items[0].category).toBe('Updated reagent')
+})
+
 test('stock bookmarks share one editable source and exports contain only visible rows', async ({ page }) => {
   await openInventory(page)
   const formulaName = '=HYPERLINK("https://example.invalid","buffer")'

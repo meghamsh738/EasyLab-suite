@@ -23,7 +23,7 @@ import { InventoryGroupField } from './InventoryGroupField'
 
 const EXPIRING_DAYS = 30
 const VIEW_STORAGE_KEY = 'easylab.next.lab-inventory-view.v1'
-type StorageStatus = 'loading' | 'ready' | 'read-error' | 'corrupt' | 'write-error' | 'conflict'
+type StorageStatus = 'loading' | 'saving' | 'ready' | 'read-error' | 'corrupt' | 'write-error' | 'conflict'
 type FilterKey = 'all' | 'low' | 'expiring' | 'expired' | 'archived'
 type InventoryView = 'cards' | 'sheet'
 type SelectedBookmark = { kind: 'category' | 'room'; id: string }
@@ -55,6 +55,13 @@ type ItemDraft = {
 type ImportMode = 'merge' | 'replace'
 type InlineField = 'name' | 'category' | 'room' | 'location' | 'lot' | 'unit' | 'reorderPoint' | 'expiry' | 'supplier'
 type DownloadOutcome = 'completed' | 'started' | 'unconfirmed'
+type SnapshotSaveOptions = {
+  feedbackItemId?: string
+  closeDialogOnSuccess?: boolean
+  allowCorruptRecovery?: boolean
+  retry?: boolean
+}
+type FailedSnapshotSave = { snapshot: InventorySnapshot; options: Omit<SnapshotSaveOptions, 'retry'> }
 type PracticeDownloadAPI = {
   onPracticeDownload?: (callback: (fileName: string) => void) => () => void
 }
@@ -339,16 +346,110 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
   const [manageError, setManageError] = useState('')
   const lastSavedRef = useRef<InventorySnapshot>(EMPTY_SNAPSHOT)
   const lastSavedRawRef = useRef<string | null | undefined>(undefined)
-  const skipNextPersistenceRef = useRef(false)
+  const pendingWriteRef = useRef<Promise<boolean> | null>(null)
+  const failedSaveRef = useRef<FailedSnapshotSave | null>(null)
   const modalRef = useRef<HTMLDialogElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const pendingStockFeedbackRef = useRef<{ snapshot: InventorySnapshot; itemId: string } | null>(null)
   const practiceMilestonesRef = useRef(new Set<number>())
   const lastPracticeStepRef = useRef(-1)
 
   const showStockFeedback = useCallback((itemId: string) => {
     setStockFeedback({ itemId })
   }, [])
+
+  const persistSnapshot = useCallback((nextSnapshot: InventorySnapshot, options: SnapshotSaveOptions = {}): Promise<boolean> => {
+    if (practice) {
+      setSnapshot(nextSnapshot)
+      if (options.feedbackItemId) showStockFeedback(options.feedbackItemId)
+      if (options.closeDialogOnSuccess) setDialog(null)
+      return Promise.resolve(true)
+    }
+    const retrying = options.retry === true && storageStatus === 'write-error'
+      && failedSaveRef.current?.snapshot === nextSnapshot
+    const recovering = options.allowCorruptRecovery === true && storageStatus === 'corrupt'
+    if (pendingWriteRef.current || (storageStatus !== 'ready' && !retrying && !recovering)) return Promise.resolve(false)
+
+    const expectedRaw = lastSavedRawRef.current
+    if (expectedRaw === undefined) {
+      setStorageMessage('The browser could not check the saved inventory before writing. Reload the latest inventory to continue.')
+      setStorageStatus('read-error')
+      return Promise.resolve(false)
+    }
+
+    const retryOptions: FailedSnapshotSave['options'] = {
+      feedbackItemId: options.feedbackItemId,
+      closeDialogOnSuccess: options.closeDialogOnSuccess,
+      allowCorruptRecovery: options.allowCorruptRecovery,
+    }
+    let conflictDetected = false
+    const write = (): string => {
+      if (localStorage.getItem(STORAGE_KEY) !== expectedRaw) {
+        conflictDetected = true
+        throw new Error('The saved inventory changed in another window.')
+      }
+      const serialized = serializeSnapshot(nextSnapshot)
+      localStorage.setItem(STORAGE_KEY, serialized)
+      return serialized
+    }
+
+    setStockFeedback(null)
+    setStorageMessage('')
+    setStorageStatus('saving')
+    const pending = Promise.resolve().then(async () => {
+      try {
+        const serialized = navigator.locks
+          ? await navigator.locks.request(`${STORAGE_KEY}:write`, { mode: 'exclusive' }, write)
+          : write()
+        lastSavedRef.current = nextSnapshot
+        lastSavedRawRef.current = serialized
+        failedSaveRef.current = null
+        setSnapshot(nextSnapshot)
+        setStorageMessage('')
+        setStorageStatus('ready')
+        if (options.feedbackItemId) showStockFeedback(options.feedbackItemId)
+        if (options.closeDialogOnSuccess) setDialog(null)
+        return true
+      } catch {
+        setSnapshot(lastSavedRef.current)
+        if (conflictDetected) {
+          failedSaveRef.current = null
+          setStorageMessage('Inventory changed in another Suite window. Your change was not saved over it. Reload the latest saved inventory to continue.')
+          setStorageStatus('conflict')
+        } else {
+          failedSaveRef.current = { snapshot: nextSnapshot, options: retryOptions }
+          setStorageMessage('The browser could not save this change. Retry the save or reload the last saved inventory.')
+          setStorageStatus('write-error')
+        }
+        return false
+      } finally {
+        if (pendingWriteRef.current === pending) pendingWriteRef.current = null
+      }
+    })
+    pendingWriteRef.current = pending
+    return pending
+  }, [practice, showStockFeedback, storageStatus])
+
+  function retryFailedSave(): void {
+    const failed = failedSaveRef.current
+    if (!failed) return
+    void persistSnapshot(failed.snapshot, { ...failed.options, retry: true })
+  }
+
+  async function leaveInventory(): Promise<void> {
+    const pending = pendingWriteRef.current
+    if (pending) {
+      if (!await pending) return
+      if (failedSaveRef.current) return
+      onBack()
+      return
+    }
+    if (failedSaveRef.current) {
+      setStorageMessage('This inventory change is still waiting to save. Retry or reload the latest inventory before leaving.')
+      return
+    }
+    if (storageStatus === 'saving') return
+    onBack()
+  }
 
   const completePracticeMilestone = useCallback((milestone: 0 | 1 | 2 | 3) => {
     if (!practice) return
@@ -368,7 +469,8 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
       setStorageStatus('ready')
       return
     }
-    skipNextPersistenceRef.current = true
+    if (pendingWriteRef.current) return
+    failedSaveRef.current = null
     try {
       const saved = localStorage.getItem(STORAGE_KEY)
       if (saved === null) {
@@ -457,62 +559,13 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
     if (practice) return
     const detectOtherWindowChange = (event: StorageEvent) => {
       if (event.key !== STORAGE_KEY) return
+      failedSaveRef.current = null
       setStorageMessage('Inventory changed in another Suite window. This window has stopped editing so it does not overwrite newer stock. Reload the latest saved inventory to continue.')
       setStorageStatus('conflict')
     }
     window.addEventListener('storage', detectOtherWindowChange)
     return () => window.removeEventListener('storage', detectOtherWindowChange)
   }, [practice])
-
-  useEffect(() => {
-    if (practice) return
-    if (storageStatus !== 'ready') {
-      pendingStockFeedbackRef.current = null
-      return
-    }
-    if (skipNextPersistenceRef.current) {
-      skipNextPersistenceRef.current = false
-      return
-    }
-    if (snapshot === lastSavedRef.current) return
-    let obsolete = false
-    const writeIfCurrent = () => {
-      if (obsolete) return
-      try {
-        const saved = localStorage.getItem(STORAGE_KEY)
-        if (lastSavedRawRef.current === undefined || saved !== lastSavedRawRef.current) {
-          pendingStockFeedbackRef.current = null
-          setSnapshot(lastSavedRef.current)
-          setStorageMessage('Inventory changed in another Suite window. Your change was not saved over it. Reload the latest saved inventory to continue.')
-          setStorageStatus('conflict')
-          return
-        }
-        const serialized = serializeSnapshot(snapshot)
-        localStorage.setItem(STORAGE_KEY, serialized)
-        lastSavedRef.current = snapshot
-        lastSavedRawRef.current = serialized
-        const pendingFeedback = pendingStockFeedbackRef.current
-        if (pendingFeedback?.snapshot === snapshot) {
-          showStockFeedback(pendingFeedback.itemId)
-          pendingStockFeedbackRef.current = null
-        }
-      } catch {
-        if (pendingStockFeedbackRef.current?.snapshot === snapshot) pendingStockFeedbackRef.current = null
-        setSnapshot(lastSavedRef.current)
-        setStorageMessage('The browser could not save this change. Editing is paused and the last saved inventory is still available.')
-        setStorageStatus('write-error')
-      }
-    }
-    if (navigator.locks) {
-      void navigator.locks.request(`${STORAGE_KEY}:write`, { mode: 'exclusive' }, writeIfCurrent).catch(() => {
-        if (obsolete) return
-        setSnapshot(lastSavedRef.current)
-        setStorageMessage('The browser could not protect this save from another Suite window. Editing is paused and the last saved inventory is still available.')
-        setStorageStatus('write-error')
-      })
-    } else writeIfCurrent()
-    return () => { obsolete = true }
-  }, [snapshot, storageStatus, practice, showStockFeedback])
 
   useEffect(() => {
     if (!stockFeedback) return
@@ -606,12 +659,12 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
 
   function toggleBookmarkPin(kind: SelectedBookmark['kind'], id: string): void {
     if (storageStatus !== 'ready') return
-    setSnapshot(previous => ({
-      ...previous,
+    void persistSnapshot({
+      ...snapshot,
       [kind === 'category' ? 'categories' : 'rooms']:
-        (kind === 'category' ? previous.categories : previous.rooms).map(bookmark =>
+        (kind === 'category' ? snapshot.categories : snapshot.rooms).map(bookmark =>
           bookmark.id === id ? { ...bookmark, pinned: !bookmark.pinned } : bookmark),
-    }))
+    })
   }
 
   function openManageShortcuts(): void {
@@ -658,7 +711,7 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
     setManageError('')
   }
 
-  function saveManagedShortcuts(): void {
+  async function saveManagedShortcuts(): Promise<void> {
     const allLists = [managedCategories, managedRooms]
     for (const [index, list] of allLists.entries()) {
       const kind = index === 0 ? 'category' : 'room'
@@ -706,14 +759,14 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
       'Category or room shortcut renamed.',
       now,
     ))
-    setSnapshot(previous => ({
-      ...previous,
+    const nextSnapshot: InventorySnapshot = {
+      ...snapshot,
       items: updatedItems,
       categories: managedCategories.map(bookmark => ({ ...bookmark, name: bookmark.name.trim() })),
       rooms: managedRooms.map(bookmark => ({ ...bookmark, name: bookmark.name.trim() })),
-      history: [...renameEvents, ...previous.history].slice(0, MAX_EVENTS),
-    }))
-    setDialog(null)
+      history: [...renameEvents, ...snapshot.history].slice(0, MAX_EVENTS),
+    }
+    await persistSnapshot(nextSnapshot, { closeDialogOnSuccess: true })
   }
 
   function commitInlineField(item: InventoryItem, field: InlineField, rawValue: string): void {
@@ -751,10 +804,8 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
       categories: field === 'category' ? ensureBookmark(snapshot.categories, value, 'category') : snapshot.categories,
       rooms: field === 'room' ? ensureBookmark(snapshot.rooms, value, 'room') : snapshot.rooms,
     }
-    pendingStockFeedbackRef.current = { snapshot: nextSnapshot, itemId: item.id }
-    setSnapshot(nextSnapshot)
-    if (practice) showStockFeedback(item.id)
     setSheetMessage('')
+    void persistSnapshot(nextSnapshot, { feedbackItemId: item.id })
   }
 
   function updateDraft<K extends keyof ItemDraft>(key: K, value: ItemDraft[K]): void {
@@ -762,7 +813,7 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
     setFormError('')
   }
 
-  function saveItem(event: FormEvent<HTMLFormElement>): void {
+  async function saveItem(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
     if (storageStatus !== 'ready') return
     const editing = dialog?.type === 'item' ? dialog.item : null
@@ -832,16 +883,16 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
     }
     const historyEvent = makeEvent(next, editing ? 'edited' : 'created', next.amount,
       editing ? `Item details updated. In stock: ${formatQuantity(next.amount)} ${next.unit}.` : `Starting stock: ${formatQuantity(next.amount)} ${next.unit}.`, now)
-    setSnapshot(previous => ({
-      items: editing ? previous.items.map(item => item.id === next.id ? next : item) : [next, ...previous.items],
-      history: [historyEvent, ...previous.history].slice(0, MAX_EVENTS),
-      categories: ensureBookmark(previous.categories, category, 'category'),
-      rooms: ensureBookmark(previous.rooms, room, 'room'),
-    }))
-    setDialog(null)
+    const nextSnapshot: InventorySnapshot = {
+      items: editing ? snapshot.items.map(item => item.id === next.id ? next : item) : [next, ...snapshot.items],
+      history: [historyEvent, ...snapshot.history].slice(0, MAX_EVENTS),
+      categories: ensureBookmark(snapshot.categories, category, 'category'),
+      rooms: ensureBookmark(snapshot.rooms, room, 'room'),
+    }
+    await persistSnapshot(nextSnapshot, { closeDialogOnSuccess: true })
   }
 
-  function applyAdjustment(event: FormEvent<HTMLFormElement>): void {
+  async function applyAdjustment(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
     if (storageStatus !== 'ready' || dialog?.type !== 'adjust' || !currentDialogItem) return
     const amount = Number(Number(adjustAmount).toPrecision(12))
@@ -871,32 +922,29 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
       categories: snapshot.categories,
       rooms: snapshot.rooms,
     }
-    setSnapshot(nextSnapshot)
-    if (practice) showStockFeedback(updated.id)
-    else pendingStockFeedbackRef.current = { snapshot: nextSnapshot, itemId: updated.id }
+    const saved = await persistSnapshot(nextSnapshot, { feedbackItemId: updated.id, closeDialogOnSuccess: true })
+    if (!saved) return
     setAdjustAmount('')
     setAdjustError('')
-    setDialog(null)
     if (practice && dialog.action === 'used' && currentDialogItem.id === PRACTICE_PBS_ID
       && Math.abs(resultingAmount - currentDialogItem.reorderPoint) < 1e-9) {
       completePracticeMilestone(0)
     }
   }
 
-  function setArchived(archived: boolean): void {
+  async function setArchived(archived: boolean): Promise<void> {
     if (storageStatus !== 'ready' || dialog?.type !== 'archive' || !currentDialogItem) return
     const now = new Date().toISOString()
     const updated = { ...currentDialogItem, archived, updatedAt: now }
     const change = makeEvent(updated, archived ? 'archived' : 'restored', updated.amount,
       archived ? 'Archived from active inventory.' : 'Restored to active inventory.', now)
-    setSnapshot(previous => ({
-      items: previous.items.map(item => item.id === updated.id ? updated : item),
-      history: [change, ...previous.history].slice(0, MAX_EVENTS),
-      categories: previous.categories,
-      rooms: previous.rooms,
-    }))
-    setFilter('all')
-    setDialog(null)
+    const nextSnapshot: InventorySnapshot = {
+      items: snapshot.items.map(item => item.id === updated.id ? updated : item),
+      history: [change, ...snapshot.history].slice(0, MAX_EVENTS),
+      categories: snapshot.categories,
+      rooms: snapshot.rooms,
+    }
+    if (await persistSnapshot(nextSnapshot, { closeDialogOnSuccess: true })) setFilter('all')
   }
 
   async function exportJson(): Promise<void> {
@@ -977,7 +1025,7 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
     return dialog.snapshot.items.filter(item => ids.has(item.id) || keys.has(itemKey(item))).length
   }, [dialog, snapshot.items])
 
-  function confirmImport(): void {
+  async function confirmImport(): Promise<void> {
     if (practice || dialog?.type !== 'import') return
     const imported = dialog.snapshot
     if (storageStatus === 'read-error' || storageStatus === 'write-error' || storageStatus === 'conflict') return
@@ -990,8 +1038,9 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
         ? `Restored ${imported.items.length} item${imported.items.length === 1 ? '' : 's'} from ${dialog.fileName}.`
         : `Added items from ${dialog.fileName}.`,
     )
+    let nextSnapshot: InventorySnapshot
     if (importMode === 'replace' || storageStatus === 'corrupt') {
-      setSnapshot({ ...imported, history: [importedEvent, ...imported.history].slice(0, MAX_EVENTS) })
+      nextSnapshot = { ...imported, history: [importedEvent, ...imported.history].slice(0, MAX_EVENTS) }
     } else {
       const ids = new Set(snapshot.items.map(item => item.id))
       const keys = new Set(snapshot.items.map(itemKey))
@@ -1002,17 +1051,19 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
       }
       const acceptedIds = new Set(accepted.map(item => item.id))
       const acceptedHistory = imported.history.filter(event => acceptedIds.has(event.itemId))
-      setSnapshot(previous => ({
-        items: [...accepted, ...previous.items],
-        history: [importedEvent, ...acceptedHistory, ...previous.history].slice(0, MAX_EVENTS),
-        categories: mergeBookmarks(previous.categories, imported.categories),
-        rooms: mergeBookmarks(previous.rooms, imported.rooms),
-      }))
+      nextSnapshot = {
+        items: [...accepted, ...snapshot.items],
+        history: [importedEvent, ...acceptedHistory, ...snapshot.history].slice(0, MAX_EVENTS),
+        categories: mergeBookmarks(snapshot.categories, imported.categories),
+        rooms: mergeBookmarks(snapshot.rooms, imported.rooms),
+      }
     }
-    setStorageStatus('ready')
-    setStorageMessage('')
+    const saved = await persistSnapshot(nextSnapshot, {
+      closeDialogOnSuccess: true,
+      allowCorruptRecovery: storageStatus === 'corrupt',
+    })
+    if (!saved) return
     setRecoveryText(null)
-    setDialog(null)
     setFilter('all')
   }
 
@@ -1052,10 +1103,10 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
   return (
     <main className="lab-inventory" data-practice-mode={practice ? 'true' : undefined}>
       <div className="li-topline">
-        <button type="button" className="li-back" onClick={onBack} aria-label="Back to tools">
+        <button type="button" className="li-back" onClick={() => void leaveInventory()} aria-label="Back to tools">
           <span aria-hidden="true">←</span> Back to tools
         </button>
-        <span className={`li-local-label ${practice ? 'li-practice-label' : ''}`}><span className="li-local-dot" />{practice ? 'Practice data · not saved' : storageStatus === 'ready' ? 'Saved on this device' : storageStatus === 'loading' ? 'Checking device storage' : storageStatus === 'conflict' ? 'Newer data found' : 'Local data needs attention'}</span>
+        <span className={`li-local-label ${practice ? 'li-practice-label' : ''}`} role={storageStatus === 'saving' ? 'status' : undefined} aria-live={storageStatus === 'saving' ? 'polite' : undefined}><span className="li-local-dot" />{practice ? 'Practice data · not saved' : storageStatus === 'saving' ? 'Saving changes…' : storageStatus === 'ready' ? 'Saved on this device' : storageStatus === 'loading' ? 'Checking device storage' : storageStatus === 'conflict' ? 'Newer data found' : 'Local data needs attention'}</span>
       </div>
 
       {practice && <div className="li-practice-banner" role="status"><strong>Practice mode</strong><span>Fictional sample only. Nothing is read from or saved to your regular inventory.</span></div>}
@@ -1099,6 +1150,7 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
       {(storageStatus === 'read-error' || storageStatus === 'write-error' || storageStatus === 'conflict') && (
         <div className="li-message li-message-error" role="alert">
           <div><strong>Inventory is read-only right now.</strong><p>{storageMessage}</p></div>
+          {storageStatus === 'write-error' && failedSaveRef.current && <button type="button" className="li-button li-button-subtle" onClick={retryFailedSave}>Retry save</button>}
           <button type="button" className="li-button li-button-subtle" onClick={readInventory}>Reload latest inventory</button>
         </div>
       )}
@@ -1145,21 +1197,21 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
               <table className="li-stock-sheet">
                 <thead><tr><th scope="col">Item</th><th scope="col">Category</th><th scope="col">Room</th><th scope="col">Storage location</th><th scope="col">Lot</th><th scope="col">In stock</th><th scope="col">Unit</th><th scope="col">Reorder at</th><th scope="col">Expiry</th><th scope="col">Supplier</th><th scope="col">SDS</th><th scope="col">Actions</th></tr></thead>
                 <tbody>{visibleItems.map(item => <tr key={item.id} data-testid="inventory-sheet-row" data-item-id={item.id}>
-                  <td><InlineCell value={item.name} label={`Item name for ${item.name}`} field="name" onCommit={value => commitInlineField(item, 'name', value)} /></td>
-                  <td><InlineCell value={item.category} label={`Category for ${item.name}`} field="category" onCommit={value => commitInlineField(item, 'category', value)} /></td>
-                  <td><InlineCell value={item.room} label={`Room for ${item.name}`} field="room" onCommit={value => commitInlineField(item, 'room', value)} /></td>
-                  <td><InlineCell value={item.location} label={`Storage location for ${item.name}`} field="location" onCommit={value => commitInlineField(item, 'location', value)} /></td>
-                  <td><InlineCell value={item.lot} label={`Lot for ${item.name}`} field="lot" onCommit={value => commitInlineField(item, 'lot', value)} /></td>
+                  <td><InlineCell value={item.name} label={`Item name for ${item.name}`} field="name" disabled={storageStatus !== 'ready'} onCommit={value => commitInlineField(item, 'name', value)} /></td>
+                  <td><InlineCell value={item.category} label={`Category for ${item.name}`} field="category" disabled={storageStatus !== 'ready'} onCommit={value => commitInlineField(item, 'category', value)} /></td>
+                  <td><InlineCell value={item.room} label={`Room for ${item.name}`} field="room" disabled={storageStatus !== 'ready'} onCommit={value => commitInlineField(item, 'room', value)} /></td>
+                  <td><InlineCell value={item.location} label={`Storage location for ${item.name}`} field="location" disabled={storageStatus !== 'ready'} onCommit={value => commitInlineField(item, 'location', value)} /></td>
+                  <td><InlineCell value={item.lot} label={`Lot for ${item.name}`} field="lot" disabled={storageStatus !== 'ready'} onCommit={value => commitInlineField(item, 'lot', value)} /></td>
                   <td><output className="li-stock-readonly" aria-label={`In stock for ${item.name}`} aria-readonly="true">{formatQuantity(item.amount)}</output></td>
-                  <td><InlineCell value={item.unit} label={`Unit for ${item.name}`} field="unit" onCommit={value => commitInlineField(item, 'unit', value)} /></td>
-                  <td><InlineCell value={String(item.reorderPoint)} label={`Reorder point for ${item.name}`} field="reorderPoint" inputType="number" onCommit={value => commitInlineField(item, 'reorderPoint', value)} /></td>
-                  <td><InlineCell value={item.expiry} label={`Expiry for ${item.name}`} field="expiry" inputType="date" onCommit={value => commitInlineField(item, 'expiry', value)} /></td>
-                  <td><InlineCell value={item.supplier} label={`Supplier for ${item.name}`} field="supplier" onCommit={value => commitInlineField(item, 'supplier', value)} /></td>
-                  <td>{item.sdsUrl ? <a className="li-sds-link" href={item.sdsUrl} target="_blank" rel="noreferrer">Open SDS<span className="li-visually-hidden"> for {item.name}</span></a> : <button type="button" className="li-text-button" onClick={() => openEditItem(item)}>Add link</button>}</td>
+                  <td><InlineCell value={item.unit} label={`Unit for ${item.name}`} field="unit" disabled={storageStatus !== 'ready'} onCommit={value => commitInlineField(item, 'unit', value)} /></td>
+                  <td><InlineCell value={String(item.reorderPoint)} label={`Reorder point for ${item.name}`} field="reorderPoint" inputType="number" disabled={storageStatus !== 'ready'} onCommit={value => commitInlineField(item, 'reorderPoint', value)} /></td>
+                  <td><InlineCell value={item.expiry} label={`Expiry for ${item.name}`} field="expiry" inputType="date" disabled={storageStatus !== 'ready'} onCommit={value => commitInlineField(item, 'expiry', value)} /></td>
+                  <td><InlineCell value={item.supplier} label={`Supplier for ${item.name}`} field="supplier" disabled={storageStatus !== 'ready'} onCommit={value => commitInlineField(item, 'supplier', value)} /></td>
+                  <td>{item.sdsUrl ? <a className="li-sds-link" href={item.sdsUrl} target="_blank" rel="noreferrer">Open SDS<span className="li-visually-hidden"> for {item.name}</span></a> : <button type="button" className="li-text-button" onClick={() => openEditItem(item)} disabled={storageStatus !== 'ready'}>Add link</button>}</td>
                   <td><div className="li-sheet-actions">
-                    {!item.archived && <><button type="button" className="li-small-button" onClick={() => { setAdjustAmount(''); setAdjustError(''); setDialog({ type: 'adjust', itemId: item.id, action: 'received' }) }}>Receive</button><button type="button" className="li-small-button" onClick={() => { setAdjustAmount(''); setAdjustError(''); setDialog({ type: 'adjust', itemId: item.id, action: 'used' }) }} disabled={item.amount <= 0}>Use</button></>}
-                    <button type="button" className="li-menu-button" aria-label={`Edit ${item.name}`} onClick={() => openEditItem(item)}>Edit</button>
-                    <button type="button" className="li-menu-button" aria-label={`${item.archived ? 'Restore' : 'Archive'} ${item.name}`} onClick={() => setDialog({ type: 'archive', itemId: item.id })}>{item.archived ? 'Restore' : 'Archive'}</button>
+                    {!item.archived && <><button type="button" className="li-small-button" onClick={() => { setAdjustAmount(''); setAdjustError(''); setDialog({ type: 'adjust', itemId: item.id, action: 'received' }) }} disabled={storageStatus !== 'ready'}>Receive</button><button type="button" className="li-small-button" onClick={() => { setAdjustAmount(''); setAdjustError(''); setDialog({ type: 'adjust', itemId: item.id, action: 'used' }) }} disabled={storageStatus !== 'ready' || item.amount <= 0}>Use</button></>}
+                    <button type="button" className="li-menu-button" aria-label={`Edit ${item.name}`} onClick={() => openEditItem(item)} disabled={storageStatus !== 'ready'}>Edit</button>
+                    <button type="button" className="li-menu-button" aria-label={`${item.archived ? 'Restore' : 'Archive'} ${item.name}`} onClick={() => setDialog({ type: 'archive', itemId: item.id })} disabled={storageStatus !== 'ready'}>{item.archived ? 'Restore' : 'Archive'}</button>
                   </div></td>
                 </tr>)}</tbody>
               </table>
@@ -1176,6 +1228,7 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
               key={item.id}
               item={item}
               practice={practice}
+              disabled={storageStatus !== 'ready'}
               updated={stockFeedback?.itemId === item.id}
               onEdit={openEditItem}
               onAdjust={(target, action) => { setAdjustAmount(''); setAdjustError(''); setDialog({ type: 'adjust', itemId: target.id, action }) }}
@@ -1208,7 +1261,8 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
 
       <dialog ref={modalRef} className="li-dialog" aria-labelledby="li-dialog-title" data-testid="inventory-dialog" onCancel={event => { event.preventDefault(); setDialog(null) }} onClick={event => { if (event.target === event.currentTarget) setDialog(null) }}>
         {dialog && (storageStatus === 'conflict' || storageStatus === 'write-error') && <div className="li-dialog-storage-warning" role="alert">
-          <div><strong>This form cannot be saved.</strong><span>{storageMessage}</span></div>
+          <div><strong>{storageStatus === 'conflict' ? 'A newer inventory was saved elsewhere.' : 'This save did not finish.'}</strong><span>{storageMessage}</span></div>
+          {storageStatus === 'write-error' && failedSaveRef.current && <button type="button" className="li-button li-button-subtle" onClick={retryFailedSave}>Retry save</button>}
           <button type="button" className="li-button li-button-subtle" onClick={() => { setDialog(null); readInventory() }}>Reload latest inventory</button>
         </div>}
         {dialog?.type === 'item' && <form className="li-dialog-content" onSubmit={saveItem} noValidate>
@@ -1292,6 +1346,7 @@ type InlineCellProps = {
   value: string
   label: string
   field: InlineField
+  disabled?: boolean
   inputType?: 'text' | 'number' | 'date'
   onCommit: (value: string) => void
 }
@@ -1300,12 +1355,13 @@ function InlineCell(props: InlineCellProps) {
   return <InlineCellInput key={`${props.field}:${props.value}`} {...props} />
 }
 
-function InlineCellInput({ value, label, field, inputType = 'text', onCommit }: InlineCellProps) {
+function InlineCellInput({ value, label, field, inputType = 'text', disabled = false, onCommit }: InlineCellProps) {
   const [draft, setDraft] = useState(value)
   const cancelOnBlurRef = useRef(false)
 
   return <input
     className={`li-cell-input li-cell-${field}`}
+    disabled={disabled}
     type={inputType}
     min={inputType === 'number' ? '0' : undefined}
     step={inputType === 'number' ? 'any' : undefined}
@@ -1340,6 +1396,7 @@ function InventoryRow({
   item,
   practice = false,
   updated = false,
+  disabled = false,
   onEdit,
   onAdjust,
   onArchive,
@@ -1348,6 +1405,7 @@ function InventoryRow({
   item: InventoryItem
   practice?: boolean
   updated?: boolean
+  disabled?: boolean
   onEdit: (item: InventoryItem) => void
   onAdjust: (item: InventoryItem, action: 'received' | 'used') => void
   onArchive: (item: InventoryItem) => void
@@ -1371,11 +1429,11 @@ function InventoryRow({
     <div className="li-item-stock"><span className="li-item-meta-label">In stock</span><strong className={updated ? 'li-stock-value-updated' : undefined}>{formatQuantity(item.amount)} <small>{item.unit}</small></strong>{updated && <span className="li-stock-feedback" role="status">{practice ? 'Updated' : 'Saved'}</span>}<span>Reorder at {formatQuantity(item.reorderPoint)}</span></div>
     <div className="li-item-status" aria-label="Status">{badges.map(badge => <span key={badge.label} className={`li-badge li-badge-${badge.kind}`}>{badge.label}</span>)}</div>
     <div className="li-item-actions">
-      {item.archived ? <><button type="button" className="li-small-button" onClick={() => onRestore(item)}>Restore</button><button type="button" className="li-small-button" onClick={() => onEdit(item)}>Edit</button></> : <>
-        <button type="button" className="li-small-button" data-testid="inventory-receive" data-practice-anchor={isPracticeSample ? 'inventory-practice-receive' : undefined} onClick={() => onAdjust(item, 'received')}><svg aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M8 2v8m-3-3 3 3 3-3M3 12.5h10" /></svg>Receive</button>
-        <button type="button" className="li-small-button" data-testid="inventory-use" data-practice-anchor={isPracticeSample ? 'inventory-practice-use' : undefined} onClick={() => onAdjust(item, 'used')} disabled={item.amount <= 0}><svg aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="m5 2 9 9-2 2-9-9 2-2Zm-2 2 4-4m6 14 2-2M3 8l-2 2m7-2-2 2" /></svg>Use</button>
-        <button type="button" className="li-menu-button" aria-label={`More actions for ${item.name}`} title="Edit or archive" onClick={() => onArchive(item)}>Archive</button>
-        <button type="button" className="li-menu-button" aria-label={`Edit ${item.name}`} title="Edit item" onClick={() => onEdit(item)}>Edit</button>
+      {item.archived ? <><button type="button" className="li-small-button" onClick={() => onRestore(item)} disabled={disabled}>Restore</button><button type="button" className="li-small-button" onClick={() => onEdit(item)} disabled={disabled}>Edit</button></> : <>
+        <button type="button" className="li-small-button" data-testid="inventory-receive" data-practice-anchor={isPracticeSample ? 'inventory-practice-receive' : undefined} onClick={() => onAdjust(item, 'received')} disabled={disabled}><svg aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M8 2v8m-3-3 3 3 3-3M3 12.5h10" /></svg>Receive</button>
+        <button type="button" className="li-small-button" data-testid="inventory-use" data-practice-anchor={isPracticeSample ? 'inventory-practice-use' : undefined} onClick={() => onAdjust(item, 'used')} disabled={disabled || item.amount <= 0}><svg aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="m5 2 9 9-2 2-9-9 2-2Zm-2 2 4-4m6 14 2-2M3 8l-2 2m7-2-2 2" /></svg>Use</button>
+        <button type="button" className="li-menu-button" aria-label={`More actions for ${item.name}`} title="Edit or archive" onClick={() => onArchive(item)} disabled={disabled}>Archive</button>
+        <button type="button" className="li-menu-button" aria-label={`Edit ${item.name}`} title="Edit item" onClick={() => onEdit(item)} disabled={disabled}>Edit</button>
       </>}
     </div>
   </article>
