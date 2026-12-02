@@ -125,8 +125,9 @@ function mountWorkspace({ moduleId, label, tasks, css }, openDestination, canRec
     catch { result = { ok: false, message: 'This section could not open. Use the controls below or choose another task.' } }
     if (turn !== sequence || disposed) return
     if (result?.ok) {
-      selected?.setAttribute('aria-current', 'location')
-      remember(id)
+      const current = buttons.find(button => button.dataset.workspaceAction === result.activeId) || selected
+      current?.setAttribute('aria-current', 'location')
+      remember(current?.dataset.workspaceAction)
     } else {
       remember(null)
     }

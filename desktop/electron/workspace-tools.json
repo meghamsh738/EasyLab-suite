@@ -17,7 +17,7 @@
   ],
   "qpcr-analysis": [
     ["import", "instrument-file", "Import", "Choose an instrument file to analyse."],
-    ["wells", "well-map", "Review wells", "Inspect the imported well measurements."],
+    ["wells", "well-map", "Review wells", "Map samples and inspect the imported wells."],
     ["methods", "clipboard", "Methods", "Review analysis methods and reference choices."],
     ["results", "plot", "Results", "Inspect calculated results and plots."]
   ],
