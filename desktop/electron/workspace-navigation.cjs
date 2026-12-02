@@ -92,6 +92,7 @@ function mountWorkspace({ moduleId, label, tasks, css }, openDestination, canRec
   const showHome = (requested = false) => {
     sequence++
     bar.hidden = true
+    bar.setAttribute('aria-busy', 'false')
     landing.hidden = false
     notice.hidden = true
     page.dataset.easylabWorkspace = 'home'
@@ -107,6 +108,8 @@ function mountWorkspace({ moduleId, label, tasks, css }, openDestination, canRec
     }
   }
   const select = async id => {
+    if (bar.getAttribute('aria-busy') === 'true') return
+    bar.setAttribute('aria-busy', 'true')
     const turn = ++sequence
     unblock()
     bar.hidden = false
@@ -124,6 +127,7 @@ function mountWorkspace({ moduleId, label, tasks, css }, openDestination, canRec
     try { result = await openDestination(moduleId, id) }
     catch { result = { ok: false, message: 'This section could not open. Use the controls below or choose another task.' } }
     if (turn !== sequence || disposed) return
+    bar.setAttribute('aria-busy', 'false')
     if (result?.ok) {
       const activeId = result.activeId === undefined ? id : result.activeId
       const current = buttons.find(button => button.dataset.workspaceAction === activeId)
