@@ -4,6 +4,10 @@ html[data-easylab-module] {
   --easylab-suite-shell-offset: 64px;
   scroll-padding-top: calc(var(--easylab-suite-shell-offset) + 12px);
 }
+html[data-easylab-workspace="work"] {
+  --easylab-suite-shell-offset: var(--easylab-tool-header-height, 116px);
+}
+html[data-easylab-workspace="home"] { overflow: hidden; }
 html[data-easylab-module] body {
   margin: 0;
   padding-top: var(--easylab-suite-shell-offset) !important;

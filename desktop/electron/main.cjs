@@ -8,6 +8,7 @@ const path = require('path')
 const { pathToFileURL } = require('url')
 const { buildModuleShellOverlayScript } = require('./module-shell.cjs')
 const { buildPracticeShell } = require('./practice-shell.cjs')
+const { buildWorkspaceNavigationScript } = require('./workspace-navigation.cjs')
 const { clearAbandonedAttempts, completedLessons, createAttempt, isPracticeId, openOnAvailablePort, practiceRequest, recordCompletion, registerPracticeChild, verifyAttempt } = require('./practice-runtime.cjs')
 const { notebookBrowserUrl } = require('./notebook-browser.cjs')
 const {
@@ -2229,7 +2230,8 @@ const attachModuleShell = (win, moduleId) => {
     if (currentModule !== moduleId) return
     const modules = Object.values(MODULES).map(({ id, label }) => ({ id, label }))
     win.webContents.executeJavaScript(
-      buildModuleShellOverlayScript(moduleId, MODULES[moduleId].label, modules) + '\n' + buildZoomOverlayScript('module-' + moduleId), true,
+      [buildModuleShellOverlayScript(moduleId, MODULES[moduleId].label, modules),
+        buildWorkspaceNavigationScript(moduleId, MODULES[moduleId].label), buildZoomOverlayScript('module-' + moduleId)].join('\n'), true,
     ).catch(err => console.warn('Module navigation could not load', err))
   }
   moduleShellListeners.set(win, inject)

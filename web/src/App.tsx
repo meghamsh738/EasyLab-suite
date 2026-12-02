@@ -266,7 +266,7 @@ const PRACTICE_LESSON_SUMMARIES: Record<ToolId, string> = {
   'animal-pairing': 'Balance a fictional cohort and apply group-matching rules.',
   breeding: 'Review parentage and genotype assumptions before selecting a pair.',
   ymaze: 'Build a balanced schedule, then save and review the protocol.',
-  'gel-labeler': 'Add lane and band labels to a fictional gel and save both outputs.',
+  'gel-labeler': 'Label a real gel photograph and save the image and project.',
   'lab-inventory': 'Use the sample stock, find it under Low stock, and download a backup.',
 }
 const VIEW_KEY = 'easylab.suite.library-view'
@@ -582,7 +582,7 @@ function SuiteLauncher() {
           <p>Choose a tool for your next task.</p>
         </header>
         {showFirstUseInvite && <section className="first-use-invite" data-testid="first-use-practice-invite" aria-labelledby="first-use-invite-title">
-          <div><h2 id="first-use-invite-title">Practise with a sample or start your own work</h2><p>Practice uses fictional data in a separate workspace.</p></div>
+          <div><h2 id="first-use-invite-title">Practise with a sample or start your own work</h2><p>Try the example materials in a separate practice workspace.</p></div>
           <div className="first-use-invite-actions">
             <button type="button" className="first-use-practice" onClick={openPracticePicker}>Practise with an example</button>
             <button type="button" className="first-use-work" onClick={dismissFirstUseInvite}>Start my work</button>

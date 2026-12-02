@@ -1,0 +1,45 @@
+{
+  "labnotebook": [
+    ["today", "notebook", "Today's entry", "Read or continue today's lab notes."],
+    ["calendar", "calendar", "Calendar", "Find an entry by date."],
+    ["attachments", "photo-sleeve", "Attachments", "Browse files attached to an entry."]
+  ],
+  "cdna": [
+    ["recipe", "recipe", "Recipe", "Set up the reaction recipe."],
+    ["samples", "tube-rack", "Samples", "Enter sample names and concentrations."],
+    ["preparation", "worksheet", "Preparation", "Review the preparation worksheet."]
+  ],
+  "qpcr-planner": [
+    ["samples", "tube-rack", "Samples", "Enter the samples for this experiment."],
+    ["plate", "plate", "Plate layout", "Inspect the plate and well assignments."],
+    ["mix", "mix-tube", "Master mix", "Review the reagents and volumes."],
+    ["export", "folder", "Export", "Choose an output for your plan."]
+  ],
+  "qpcr-analysis": [
+    ["import", "instrument-file", "Import", "Choose an instrument file to analyse."],
+    ["wells", "well-map", "Review wells", "Inspect the imported well measurements."],
+    ["methods", "worksheet", "Methods", "Choose how to analyse the experiment."],
+    ["results", "plot", "Results", "Inspect calculated results and plots."]
+  ],
+  "elisa-analysis": [
+    ["plate", "plate-reader", "Plate", "Arrange samples and controls on the plate."],
+    ["standards", "standards", "Standards", "Set the concentrations of your standards."],
+    ["curve", "curve", "Standard curve", "Inspect the fitted standard curve."],
+    ["results", "plot", "Results", "View sample concentrations and outputs."]
+  ],
+  "animal-pairing": [
+    ["roster", "roster", "Animal roster", "Enter or review the animals in a cohort."],
+    ["groups", "group-trays", "Groups", "Set up group matching."],
+    ["review", "lock-sheet", "Review", "Inspect proposed assignments before locking."]
+  ],
+  "breeding": [
+    ["parents", "breeder-cards", "Parents", "Choose the available breeders."],
+    ["targets", "pedigree", "Targets", "Specify the desired genotypes."],
+    ["candidates", "paired-cards", "Candidates", "Review the proposed breeding pairs."]
+  ],
+  "ymaze": [
+    ["arms", "maze", "Arms", "Set up arm names and study settings."],
+    ["schedule", "calendar", "Schedule", "Inspect the prepared testing schedule."],
+    ["review", "lock-sheet", "Review", "Review the schedule before locking it."]
+  ]
+}
