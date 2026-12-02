@@ -18,11 +18,11 @@
   "qpcr-analysis": [
     ["import", "instrument-file", "Import", "Choose an instrument file to analyse."],
     ["wells", "well-map", "Review wells", "Inspect the imported well measurements."],
-    ["methods", "worksheet", "Methods", "Choose how to analyse the experiment."],
+    ["methods", "clipboard", "Methods", "Review analysis methods and reference choices."],
     ["results", "plot", "Results", "Inspect calculated results and plots."]
   ],
   "elisa-analysis": [
-    ["plate", "plate-reader", "Plate", "Arrange samples and controls on the plate."],
+    ["plate", "plate-reader", "Plate", "Import reader data and map the wells."],
     ["standards", "standards", "Standards", "Set the concentrations of your standards."],
     ["curve", "curve", "Standard curve", "Inspect the fitted standard curve."],
     ["results", "plot", "Results", "View sample concentrations and outputs."]
@@ -38,7 +38,7 @@
     ["candidates", "paired-cards", "Candidates", "Review the proposed breeding pairs."]
   ],
   "ymaze": [
-    ["arms", "maze", "Arms", "Set up arm names and study settings."],
+    ["arms", "maze", "Arms", "See the exit arm assigned to each animal."],
     ["schedule", "calendar", "Schedule", "Inspect the prepared testing schedule."],
     ["review", "lock-sheet", "Review", "Review the schedule before locking it."]
   ]
