@@ -1,6 +1,18 @@
 # EasyLab Suite build checkpoints
 
-> Latest development milestone [Interactive lab bench](#interactive-lab-bench).
+> Latest development milestone [Illustrated tool workspaces](#illustrated-tool-workspaces).
+
+## Illustrated tool workspaces
+
+**2 December 2026 · Apple silicon Mac review build `18154d0` · `codex/easylab-next-20261113` · local review**
+
+Each of the ten tools opens with illustrated tasks, keyboard search, and compact shortcuts during work. The eight hosted tools have 27 shortcuts across them. Each shortcut passed pointer and keyboard checks, including paths that require an earlier step. All ten guided lessons completed in the packaged app. Long animal result tables now expand above the footer, including breeding candidates and the Y-maze subgroup schedule. [Ten tool homes](../design-review/builds/18154d0-illustrated-workspaces/home-overview.jpg) · [Ten working views](../design-review/builds/18154d0-illustrated-workspaces/work-overview.jpg) · [32 illustrated objects](../design-review/workspace-objects/workspace-objects-contact-sheet.png)
+
+Lab Inventory opens an editable sheet for a category or room. Both views share each item's quantity and movement history. The exercise received and used the same lot, renamed its room, exported filtered Excel and CSV sheets and reopened the saved stock after a restart. Gel Labeler retained the source photograph, lane header, manual measurement, and independently positioned text and band pointer through save and reopen. Its export measured 1440 × 625 pixels at original size and 1568 × 753 with a 64-pixel outer margin. The practice photograph shown in the Gel screenshots is by Sgroey and licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). [Original gel photograph](https://commons.wikimedia.org/wiki/File:GelDoc_DNA_gel_electrophoresis_photograph_stained_with_ethidium_bromide_07.jpg)
+
+Thirty-seven browser tests, 37 Suite unit checks, 121 calculator, analysis and handoff checks, and five repeated stock-save and reopen checks passed. The Mac file workflows ran in the background with the chooser responses supplied by the test. Native macOS picker interaction, Windows execution and a first-use session with a lab member remain open.
+
+Suite source `18154d08cee039467ad11eb42ad1aa1800ea6eae`. The bundled app archive SHA-256 is `5213fc9d87ee08905a7e85633799ddd6a8c69e584035167a04fc6392dbe7e578`. The module receipt SHA-256 is `40f2cfd12b5f938c097ff99c180593dbb94ee99ae1271848adf6a195272a3342`.
 
 ## Interactive lab bench
 
