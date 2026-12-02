@@ -19,6 +19,20 @@ html[data-easylab-module="labnotebook"] :is(.app-shell, .auth-gate-shell) {
   height: calc(100dvh - var(--easylab-suite-shell-offset));
 }
 
+/* Long animal results share the page scroll with their footer. The standalone
+   desktop layout reserves only one screen for the grid, even when a table grows. */
+@media (min-width: 900px) {
+  html[data-easylab-module] .app-bg:is(.animal-pairing-app, .breeding-app, .ymaze-app) {
+    height: auto !important;
+    min-height: calc(100dvh - var(--easylab-suite-shell-offset)) !important;
+    overflow: visible !important;
+  }
+  html[data-easylab-module] :is(.animal-pairing-app, .breeding-app, .ymaze-app) > .app-shell {
+    height: auto !important;
+    flex: 1 0 auto;
+  }
+}
+
 /* Streamlit's header is absolute inside its already-offset viewport.
    Offsetting both obscures the first workflow step. */
 html[data-easylab-module="qpcr-analysis"] [data-testid="stAppViewContainer"] {

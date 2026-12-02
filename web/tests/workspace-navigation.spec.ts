@@ -79,6 +79,29 @@ test('Notebook restores a saved destination when its records arrive, unless the 
   await expect(page.getByTestId('workspace-home').getByRole('button')).toHaveCount(1)
 })
 
+test('long animal result tables end before the footer and their rows receive clicks', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 })
+  await page.addStyleTag({ content: `
+    .app-bg { display: flex; flex-direction: column; height: 100dvh !important; overflow: hidden !important }
+    .app-shell { display: grid; height: calc(100dvh - 24px) !important; min-height: 0 }
+    td { height: 100px }
+    footer { margin-top: auto }
+  ` })
+  for (const id of ['animal-pairing', 'breeding', 'ymaze']) {
+    await page.evaluate(id => {
+      const rows = Array.from({ length: 28 }, (_, i) => '<tr><td>Animal ' + (i + 1) + '</td></tr>').join('')
+      document.querySelector('#root')!.innerHTML = '<div class="app-bg ' + id + '-app"><main class="app-shell"><table>' +
+        rows + '</table></main><footer>Author</footer></div>'
+    }, id)
+    await page.evaluate(buildModuleShellOverlayScript(id, id, [{ id, label: id }]))
+    const table = page.getByRole('table')
+    const footer = page.locator('#root footer')
+    const bottom = await table.evaluate(element => element.getBoundingClientRect().bottom)
+    expect(await footer.evaluate(element => element.getBoundingClientRect().top)).toBeGreaterThanOrEqual(bottom - 1)
+    await table.getByText('Animal 24', { exact: true }).click({ timeout: 2000 })
+  }
+})
+
 test('both built-in homes find their labelled objects using a keyboard search', async ({ page }) => {
   for (const [tool, label, query, target] of [
     ['Gel Labeler', 'Find a task', 'pointers', 'Band pointers'],
