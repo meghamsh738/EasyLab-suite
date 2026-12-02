@@ -2,58 +2,48 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import './LabInventory.css'
 import inventoryIcon from '../../assets/module-icons/inventory.svg'
+import {
+  BACKUP_FORMAT,
+  BACKUP_VERSION,
+  INVENTORY_ICONS,
+  MAX_BACKUP_BYTES,
+  MAX_EVENTS,
+  MAX_ITEMS,
+  STORAGE_KEY,
+  createDefaultSnapshot,
+  itemKey,
+  makeEvent,
+  makeId,
+  parseSnapshot,
+  serializeSnapshot,
+} from './model'
+import type { InventoryBookmark, InventoryItem, InventorySnapshot, EventAction } from './model'
+import { createInventoryWorkbook } from './spreadsheet'
 
-const STORAGE_KEY = 'easylab.next.lab-inventory.v1'
-const BACKUP_FORMAT = 'easylab-lab-inventory'
-const BACKUP_VERSION = 1
-const MAX_BACKUP_BYTES = 20 * 1024 * 1024
-const MAX_ITEMS = 5_000
-const MAX_EVENTS = 25_000
 const EXPIRING_DAYS = 30
-
-type InventoryItem = {
-  id: string
-  name: string
-  category: string
-  location: string
-  lot: string
-  unit: string
-  amount: number
-  reorderPoint: number
-  expiry: string
-  notes: string
-  archived: boolean
-  createdAt: string
-  updatedAt: string
-}
-
-type EventAction = 'created' | 'edited' | 'received' | 'used' | 'archived' | 'restored' | 'imported'
-
-type InventoryEvent = {
-  id: string
-  itemId: string
-  itemName: string
-  action: EventAction
-  amountAfter: number | null
-  details: string
-  timestamp: string
-}
-
-type InventorySnapshot = { items: InventoryItem[]; history: InventoryEvent[] }
+const VIEW_STORAGE_KEY = 'easylab.next.lab-inventory-view.v1'
 type StorageStatus = 'loading' | 'ready' | 'read-error' | 'corrupt' | 'write-error' | 'conflict'
 type FilterKey = 'all' | 'low' | 'expiring' | 'expired' | 'archived'
+type InventoryView = 'cards' | 'sheet'
+type SelectedBookmark = { kind: 'category' | 'room'; id: string }
 type DialogState =
   | { type: 'item'; item: InventoryItem | null }
   | { type: 'adjust'; itemId: string; action: 'received' | 'used' }
   | { type: 'archive'; itemId: string }
   | { type: 'import'; fileName: string; snapshot: InventorySnapshot }
+  | { type: 'manage' }
   | null
 
 type ItemDraft = {
   name: string
   category: string
+  room: string
   location: string
   lot: string
+  catalogNumber: string
+  casNumber: string
+  supplier: string
+  sdsUrl: string
   unit: string
   amount: string
   reorderPoint: string
@@ -62,14 +52,14 @@ type ItemDraft = {
 }
 
 type ImportMode = 'merge' | 'replace'
+type InlineField = 'name' | 'category' | 'room' | 'location' | 'lot' | 'unit' | 'reorderPoint' | 'expiry' | 'supplier'
 type DownloadOutcome = 'completed' | 'started' | 'unconfirmed'
 type PracticeDownloadAPI = {
   onPracticeDownload?: (callback: (fileName: string) => void) => () => void
 }
 
-const EMPTY_SNAPSHOT: InventorySnapshot = { items: [], history: [] }
+const EMPTY_SNAPSHOT: InventorySnapshot = createDefaultSnapshot()
 const PRACTICE_PBS_ID = 'practice-pbs-1x'
-const CATEGORIES = ['Reagent', 'Consumable', 'Equipment', 'Buffer', 'Antibody', 'Other']
 const FILTERS: Array<{ key: FilterKey; label: string }> = [
   { key: 'all', label: 'All items' },
   { key: 'low', label: 'Low stock' },
@@ -78,116 +68,29 @@ const FILTERS: Array<{ key: FilterKey; label: string }> = [
   { key: 'archived', label: 'Archived' },
 ]
 
-function makeId(): string {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID()
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+function initialInventoryView(practice: boolean): { view: InventoryView; selectedBookmark: SelectedBookmark | null } {
+  if (practice) return { view: 'cards', selectedBookmark: null }
+  try {
+    const saved = localStorage.getItem(VIEW_STORAGE_KEY)
+    if (!saved) return { view: 'cards', selectedBookmark: null }
+    const value = JSON.parse(saved) as { view?: unknown; selectedBookmark?: unknown }
+    const view: InventoryView = value.view === 'sheet' ? 'sheet' : 'cards'
+    if (typeof value.selectedBookmark === 'object' && value.selectedBookmark !== null) {
+      const selected = value.selectedBookmark as { kind?: unknown; id?: unknown }
+      if ((selected.kind === 'category' || selected.kind === 'room') && typeof selected.id === 'string') {
+        return { view, selectedBookmark: { kind: selected.kind, id: selected.id } }
+      }
+    }
+    return { view, selectedBookmark: null }
+  } catch {
+    return { view: 'cards', selectedBookmark: null }
+  }
 }
 
 function isValidIsoDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
   const parsed = new Date(`${value}T00:00:00.000Z`)
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
-}
-
-function validateItem(value: unknown, index: number): InventoryItem {
-  if (!isRecord(value)) throw new Error(`Item ${index + 1} must be an object.`)
-  const requiredStrings = ['id', 'name', 'category', 'location', 'unit', 'createdAt', 'updatedAt'] as const
-  for (const key of requiredStrings) {
-    if (typeof value[key] !== 'string' || value[key].trim() === '') {
-      throw new Error(`Item ${index + 1} is missing a valid ${key}.`)
-    }
-  }
-  for (const key of ['lot', 'expiry', 'notes'] as const) {
-    if (typeof value[key] !== 'string') throw new Error(`Item ${index + 1} has an invalid ${key}.`)
-  }
-  if (typeof value.amount !== 'number' || !Number.isFinite(value.amount) || value.amount < 0) {
-    throw new Error(`Item ${index + 1} has an invalid amount.`)
-  }
-  if (typeof value.reorderPoint !== 'number' || !Number.isFinite(value.reorderPoint) || value.reorderPoint < 0) {
-    throw new Error(`Item ${index + 1} has an invalid reorder point.`)
-  }
-  if (typeof value.archived !== 'boolean') throw new Error(`Item ${index + 1} has an invalid archive status.`)
-  if (value.expiry !== '' && !isValidIsoDate(value.expiry as string)) throw new Error(`Item ${index + 1} has an invalid expiry date.`)
-  if (!Number.isFinite(Date.parse(value.createdAt as string))) {
-    throw new Error(`Item ${index + 1} has an invalid creation date.`)
-  }
-  if (!Number.isFinite(Date.parse(value.updatedAt as string))) throw new Error(`Item ${index + 1} has an invalid update date.`)
-  return {
-    id: value.id as string,
-    name: value.name as string,
-    category: value.category as string,
-    location: value.location as string,
-    lot: value.lot as string,
-    unit: value.unit as string,
-    amount: value.amount,
-    reorderPoint: value.reorderPoint,
-    expiry: value.expiry as string,
-    notes: value.notes as string,
-    archived: value.archived,
-    createdAt: value.createdAt as string,
-    updatedAt: value.updatedAt as string,
-  }
-}
-
-function validateEvent(value: unknown, index: number): InventoryEvent {
-  const actions: EventAction[] = ['created', 'edited', 'received', 'used', 'archived', 'restored', 'imported']
-  if (!isRecord(value)) throw new Error(`Change ${index + 1} must be an object.`)
-  if (typeof value.id !== 'string' || typeof value.itemId !== 'string' || typeof value.itemName !== 'string') {
-    throw new Error(`Change ${index + 1} has invalid item details.`)
-  }
-  if (typeof value.action !== 'string' || !actions.includes(value.action as EventAction)) {
-    throw new Error(`Change ${index + 1} has an invalid action.`)
-  }
-  if (value.amountAfter !== null && (typeof value.amountAfter !== 'number' || !Number.isFinite(value.amountAfter) || value.amountAfter < 0)) {
-    throw new Error(`Change ${index + 1} has an invalid resulting amount.`)
-  }
-  if (typeof value.details !== 'string' || typeof value.timestamp !== 'string' || !Number.isFinite(Date.parse(value.timestamp))) {
-    throw new Error(`Change ${index + 1} has invalid notes or date.`)
-  }
-  return {
-    id: value.id,
-    itemId: value.itemId,
-    itemName: value.itemName,
-    action: value.action as EventAction,
-    amountAfter: value.amountAfter as number | null,
-    details: value.details,
-    timestamp: value.timestamp,
-  }
-}
-
-function parseSnapshot(value: unknown): InventorySnapshot {
-  if (!isRecord(value) || value.format !== BACKUP_FORMAT || value.version !== BACKUP_VERSION) {
-    throw new Error('This file is not a supported Lab Inventory backup.')
-  }
-  if (!Array.isArray(value.items) || value.items.length > MAX_ITEMS) {
-    throw new Error(`The backup must contain no more than ${MAX_ITEMS.toLocaleString()} items.`)
-  }
-  const history = value.history === undefined ? [] : value.history
-  if (!Array.isArray(history) || history.length > MAX_EVENTS) {
-    throw new Error(`The backup must contain no more than ${MAX_EVENTS.toLocaleString()} changes.`)
-  }
-  const items = value.items.map(validateItem)
-  const itemIds = new Set<string>()
-  for (const item of items) {
-    if (itemIds.has(item.id)) throw new Error(`The backup contains duplicate item IDs (${item.name}).`)
-    itemIds.add(item.id)
-  }
-  const events = history.map(validateEvent)
-  return { items, history: events }
-}
-
-function makeEvent(
-  item: Pick<InventoryItem, 'id' | 'name'>,
-  action: EventAction,
-  amountAfter: number | null,
-  details: string,
-  timestamp = new Date().toISOString(),
-): InventoryEvent {
-  return { id: makeId(), itemId: item.id, itemName: item.name, action, amountAfter, details, timestamp }
 }
 
 function escapeCsv(value: string | number): string {
@@ -198,6 +101,10 @@ function escapeCsv(value: string | number): string {
 
 function beginDownload(name: string, content: string, type: string): void {
   const blob = new Blob([content], { type })
+  beginBlobDownload(name, blob)
+}
+
+function beginBlobDownload(name: string, blob: Blob): void {
   const href = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
   anchor.href = href
@@ -264,10 +171,6 @@ function downloadFile(
   })
 }
 
-function itemKey(item: Pick<InventoryItem, 'name' | 'lot' | 'location'>): string {
-  return [item.name, item.lot, item.location].map(value => value.trim().toLocaleLowerCase()).join('\u0000')
-}
-
 function todayIso(): string {
   const date = new Date()
   const offset = date.getTimezoneOffset()
@@ -297,13 +200,19 @@ function isExpiring(item: InventoryItem): boolean {
 
 function makeDraft(item: InventoryItem | null): ItemDraft {
   if (!item) return {
-    name: '', category: 'Reagent', location: '', lot: '', unit: '', amount: '0', reorderPoint: '0', expiry: '', notes: '',
+    name: '', category: 'Chemicals', room: 'Lab', location: '', lot: '', catalogNumber: '', casNumber: '', supplier: '', sdsUrl: '',
+    unit: '', amount: '0', reorderPoint: '0', expiry: '', notes: '',
   }
   return {
     name: item.name,
     category: item.category,
+    room: item.room,
     location: item.location,
     lot: item.lot,
+    catalogNumber: item.catalogNumber,
+    casNumber: item.casNumber,
+    supplier: item.supplier,
+    sdsUrl: item.sdsUrl,
     unit: item.unit,
     amount: String(item.amount),
     reorderPoint: String(item.reorderPoint),
@@ -329,14 +238,56 @@ function formatQuantity(value: number): string {
   return new Intl.NumberFormat(undefined, { maximumSignificantDigits: 12 }).format(value)
 }
 
+function sortedBookmarks(bookmarks: InventoryBookmark[]): InventoryBookmark[] {
+  return [...bookmarks].sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.name.localeCompare(b.name))
+}
+
+function ensureBookmark(bookmarks: InventoryBookmark[], name: string, kind: 'category' | 'room'): InventoryBookmark[] {
+  if (bookmarks.some(bookmark => bookmark.name.trim().toLocaleLowerCase() === name.trim().toLocaleLowerCase())) return bookmarks
+  const icon = kind === 'category' ? 'folder' : 'room'
+  return [...bookmarks, { id: `${kind}-${makeId()}`, name, icon, pinned: false }]
+}
+
+function mergeBookmarks(current: InventoryBookmark[], imported: InventoryBookmark[]): InventoryBookmark[] {
+  const result = [...current]
+  const names = new Set(current.map(bookmark => bookmark.name.trim().toLocaleLowerCase()))
+  const ids = new Set(current.map(bookmark => bookmark.id))
+  for (const bookmark of imported) {
+    const name = bookmark.name.trim()
+    const normalized = name.toLocaleLowerCase()
+    if (names.has(normalized)) continue
+    result.push({
+      ...bookmark,
+      id: ids.has(bookmark.id) ? `${bookmark.id}-${makeId()}` : bookmark.id,
+      name,
+    })
+    names.add(normalized)
+    ids.add(result[result.length - 1].id)
+  }
+  return result
+}
+
+function iconLabel(icon: string): string {
+  return icon.split('-').map(part => `${part.slice(0, 1).toLocaleUpperCase()}${part.slice(1)}`).join(' ')
+}
+
+function bookmarkAssetUrl(icon: string): string {
+  return `${import.meta.env.BASE_URL}workspace-art/${icon}.svg`
+}
+
 function makePracticeSnapshot(): InventorySnapshot {
   const now = new Date().toISOString()
   const item: InventoryItem = {
     id: PRACTICE_PBS_ID,
     name: 'Practice PBS (1×)',
     category: 'Reagent',
+    room: 'Lab',
     location: 'Practice · demo shelf',
     lot: 'DEMO-001',
+    catalogNumber: '',
+    casNumber: '',
+    supplier: '',
+    sdsUrl: '',
     unit: 'mL',
     amount: 50,
     reorderPoint: 10,
@@ -346,10 +297,7 @@ function makePracticeSnapshot(): InventorySnapshot {
     createdAt: now,
     updatedAt: now,
   }
-  return {
-    items: [item],
-    history: [makeEvent(item, 'created', item.amount, 'Fictional practice item loaded.', now)],
-  }
+  return createDefaultSnapshot([item], [makeEvent(item, 'created', item.amount, 'Fictional practice item loaded.', now)])
 }
 
 function localTimestamp(value: string): string {
@@ -365,6 +313,10 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
   const [recoveryText, setRecoveryText] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<FilterKey>('all')
+  const [viewPreference] = useState(() => initialInventoryView(practice))
+  const [view, setView] = useState<InventoryView>(() => viewPreference.view)
+  const [selectedBookmark, setSelectedBookmark] = useState<SelectedBookmark | null>(() => viewPreference.selectedBookmark)
+  const [sheetMessage, setSheetMessage] = useState('')
   const [dialog, setDialog] = useState<DialogState>(null)
   const [draft, setDraft] = useState<ItemDraft>(() => makeDraft(null))
   const [formError, setFormError] = useState('')
@@ -376,6 +328,13 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
   const [practiceExportNotice, setPracticeExportNotice] = useState('')
   const [showAllHistory, setShowAllHistory] = useState(false)
   const [stockFeedback, setStockFeedback] = useState<{ itemId: string } | null>(null)
+  const [managedCategories, setManagedCategories] = useState<InventoryBookmark[]>([])
+  const [managedRooms, setManagedRooms] = useState<InventoryBookmark[]>([])
+  const [newCategoryName, setNewCategoryName] = useState('')
+  const [newRoomName, setNewRoomName] = useState('')
+  const [newCategoryIcon, setNewCategoryIcon] = useState('chemicals')
+  const [newRoomIcon, setNewRoomIcon] = useState('room')
+  const [manageError, setManageError] = useState('')
   const lastSavedRef = useRef<InventorySnapshot>(EMPTY_SNAPSHOT)
   const lastSavedRawRef = useRef<string | null | undefined>(undefined)
   const skipNextPersistenceRef = useRef(false)
@@ -399,7 +358,7 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
     }
   }, [practice])
 
-  const readInventory = useCallback(() => {
+  const readInventory = useCallback(async () => {
     if (practice) {
       setSnapshot(makePracticeSnapshot())
       setRecoveryText(null)
@@ -410,8 +369,8 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
     skipNextPersistenceRef.current = true
     try {
       const saved = localStorage.getItem(STORAGE_KEY)
-      lastSavedRawRef.current = saved
       if (saved === null) {
+        lastSavedRawRef.current = null
         setSnapshot(EMPTY_SNAPSHOT)
         lastSavedRef.current = EMPTY_SNAPSHOT
         setRecoveryText(null)
@@ -420,13 +379,56 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
         return
       }
       try {
-        const parsed = parseSnapshot(JSON.parse(saved))
-        setSnapshot(parsed)
-        lastSavedRef.current = parsed
+        const source = JSON.parse(saved) as unknown
+        const parsed = parseSnapshot(source)
+        let currentSnapshot = parsed
+        let currentRaw = saved
+        if (typeof source === 'object' && source !== null && 'version' in source && source.version === 1) {
+          const migrate = () => {
+            const latest = localStorage.getItem(STORAGE_KEY)
+            if (latest !== saved) {
+              try {
+                const latestValue = latest ? JSON.parse(latest) as unknown : null
+                if (typeof latestValue === 'object' && latestValue !== null && 'version' in latestValue && latestValue.version === BACKUP_VERSION) {
+                  return { conflict: false, raw: latest, snapshot: parseSnapshot(latestValue) }
+                }
+              } catch {
+                // Keep the conflict path below for unreadable competing data.
+              }
+              return { conflict: true, raw: latest, snapshot: parsed }
+            }
+            const serialized = serializeSnapshot(parsed)
+            localStorage.setItem(STORAGE_KEY, serialized)
+            return { conflict: false, raw: serialized, snapshot: parsed }
+          }
+          let result: ReturnType<typeof migrate>
+          try {
+            result = navigator.locks
+              ? await navigator.locks.request(`${STORAGE_KEY}:write`, { mode: 'exclusive' }, migrate)
+              : migrate()
+          } catch {
+            lastSavedRawRef.current = saved
+            setStorageMessage('The browser could not safely update the saved inventory format. Your current stock is still available in the original data.')
+            setStorageStatus('write-error')
+            return
+          }
+          if (result.conflict) {
+            lastSavedRawRef.current = result.raw
+            setStorageMessage('Inventory changed in another Suite window while it was being updated. Reload the latest saved inventory to continue.')
+            setStorageStatus('conflict')
+            return
+          }
+          currentRaw = result.raw ?? saved
+          currentSnapshot = result.snapshot
+        }
+        lastSavedRawRef.current = currentRaw
+        setSnapshot(currentSnapshot)
+        lastSavedRef.current = currentSnapshot
         setRecoveryText(null)
         setStorageMessage('')
         setStorageStatus('ready')
       } catch (error) {
+        lastSavedRawRef.current = saved
         setRecoveryText(saved)
         setStorageMessage(error instanceof Error ? error.message : 'Saved inventory data could not be read.')
         setStorageStatus('corrupt')
@@ -438,7 +440,16 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
     }
   }, [practice])
 
-  useEffect(() => { readInventory() }, [readInventory])
+  useEffect(() => { void readInventory() }, [readInventory])
+
+  useEffect(() => {
+    if (practice) return
+    try {
+      localStorage.setItem(VIEW_STORAGE_KEY, JSON.stringify({ view, selectedBookmark }))
+    } catch {
+      // Remembering the last view is optional when storage is unavailable.
+    }
+  }, [practice, selectedBookmark, view])
 
   useEffect(() => {
     if (practice) return
@@ -462,30 +473,43 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
       return
     }
     if (snapshot === lastSavedRef.current) return
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY)
-      if (lastSavedRawRef.current === undefined || saved !== lastSavedRawRef.current) {
-        pendingStockFeedbackRef.current = null
+    let obsolete = false
+    const writeIfCurrent = () => {
+      if (obsolete) return
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY)
+        if (lastSavedRawRef.current === undefined || saved !== lastSavedRawRef.current) {
+          pendingStockFeedbackRef.current = null
+          setSnapshot(lastSavedRef.current)
+          setStorageMessage('Inventory changed in another Suite window. Your change was not saved over it. Reload the latest saved inventory to continue.')
+          setStorageStatus('conflict')
+          return
+        }
+        const serialized = serializeSnapshot(snapshot)
+        localStorage.setItem(STORAGE_KEY, serialized)
+        lastSavedRef.current = snapshot
+        lastSavedRawRef.current = serialized
+        const pendingFeedback = pendingStockFeedbackRef.current
+        if (pendingFeedback?.snapshot === snapshot) {
+          showStockFeedback(pendingFeedback.itemId)
+          pendingStockFeedbackRef.current = null
+        }
+      } catch {
+        if (pendingStockFeedbackRef.current?.snapshot === snapshot) pendingStockFeedbackRef.current = null
         setSnapshot(lastSavedRef.current)
-        setStorageMessage('Inventory changed in another Suite window. Your change was not saved over it. Reload the latest saved inventory to continue.')
-        setStorageStatus('conflict')
-        return
+        setStorageMessage('The browser could not save this change. Editing is paused and the last saved inventory is still available.')
+        setStorageStatus('write-error')
       }
-      const serialized = JSON.stringify({ format: BACKUP_FORMAT, version: BACKUP_VERSION, ...snapshot })
-      localStorage.setItem(STORAGE_KEY, serialized)
-      lastSavedRef.current = snapshot
-      lastSavedRawRef.current = serialized
-      const pendingFeedback = pendingStockFeedbackRef.current
-      if (pendingFeedback?.snapshot === snapshot) {
-        showStockFeedback(pendingFeedback.itemId)
-        pendingStockFeedbackRef.current = null
-      }
-    } catch {
-      if (pendingStockFeedbackRef.current?.snapshot === snapshot) pendingStockFeedbackRef.current = null
-      setSnapshot(lastSavedRef.current)
-      setStorageMessage('The browser could not save this change. Editing is paused and the last saved inventory is still available.')
-      setStorageStatus('write-error')
     }
+    if (navigator.locks) {
+      void navigator.locks.request(`${STORAGE_KEY}:write`, { mode: 'exclusive' }, writeIfCurrent).catch(() => {
+        if (obsolete) return
+        setSnapshot(lastSavedRef.current)
+        setStorageMessage('The browser could not protect this save from another Suite window. Editing is paused and the last saved inventory is still available.')
+        setStorageStatus('write-error')
+      })
+    } else writeIfCurrent()
+    return () => { obsolete = true }
   }, [snapshot, storageStatus, practice, showStockFeedback])
 
   useEffect(() => {
@@ -505,6 +529,11 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
   }, [dialog])
 
   const activeItems = useMemo(() => snapshot.items.filter(item => !item.archived), [snapshot.items])
+  useEffect(() => {
+    if (storageStatus !== 'ready' || !selectedBookmark) return
+    const bookmarks = selectedBookmark.kind === 'category' ? snapshot.categories : snapshot.rooms
+    if (!bookmarks.some(bookmark => bookmark.id === selectedBookmark.id)) setSelectedBookmark(null)
+  }, [selectedBookmark, snapshot.categories, snapshot.rooms, storageStatus])
   const stats = useMemo(() => ({
     total: activeItems.length,
     low: activeItems.filter(isLow).length,
@@ -520,12 +549,18 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
         if (filter === 'low' && !isLow(item)) return false
         if (filter === 'expired' && !isExpired(item)) return false
         if (filter === 'expiring' && !isExpiring(item)) return false
+        if (selectedBookmark) {
+          const bookmarks = selectedBookmark.kind === 'category' ? snapshot.categories : snapshot.rooms
+          const bookmark = bookmarks.find(value => value.id === selectedBookmark.id)
+          if (bookmark && (selectedBookmark.kind === 'category' ? item.category : item.room).toLocaleLowerCase() !== bookmark.name.toLocaleLowerCase()) return false
+        }
         if (!needle) return true
-        return [item.name, item.category, item.location, item.lot, item.unit, item.notes]
+        return [item.name, item.category, item.room, item.location, item.lot, item.catalogNumber, item.casNumber,
+          item.supplier, item.sdsUrl, item.unit, item.notes]
           .some(value => value.toLocaleLowerCase().includes(needle))
       })
       .sort((a, b) => a.name.localeCompare(b.name))
-  }, [filter, query, snapshot.items])
+  }, [filter, query, selectedBookmark, snapshot.categories, snapshot.items, snapshot.rooms])
 
   useEffect(() => {
     if (practice && lastPracticeStepRef.current >= 0 && filter === 'low'
@@ -550,6 +585,175 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
     setDialog({ type: 'item', item })
   }
 
+  function openBookmark(kind: SelectedBookmark['kind'], bookmark: InventoryBookmark): void {
+    setSelectedBookmark({ kind, id: bookmark.id })
+    setFilter('all')
+    setQuery('')
+    setView('sheet')
+    setSheetMessage('')
+  }
+
+  function openInventoryHome(): void {
+    setSelectedBookmark(null)
+    setFilter('all')
+    setQuery('')
+    setView('cards')
+    setSheetMessage('')
+  }
+
+  function toggleBookmarkPin(kind: SelectedBookmark['kind'], id: string): void {
+    if (storageStatus !== 'ready') return
+    setSnapshot(previous => ({
+      ...previous,
+      [kind === 'category' ? 'categories' : 'rooms']:
+        (kind === 'category' ? previous.categories : previous.rooms).map(bookmark =>
+          bookmark.id === id ? { ...bookmark, pinned: !bookmark.pinned } : bookmark),
+    }))
+  }
+
+  function openManageShortcuts(): void {
+    setManagedCategories(snapshot.categories.map(bookmark => ({ ...bookmark })))
+    setManagedRooms(snapshot.rooms.map(bookmark => ({ ...bookmark })))
+    setNewCategoryName('')
+    setNewRoomName('')
+    setManageError('')
+    setDialog({ type: 'manage' })
+  }
+
+  function addManagedBookmark(event: FormEvent<HTMLFormElement>, kind: 'category' | 'room'): void {
+    event.preventDefault()
+    const name = (kind === 'category' ? newCategoryName : newRoomName).trim()
+    const existing = kind === 'category' ? managedCategories : managedRooms
+    if (!name) {
+      setManageError(`Enter a ${kind} name first.`)
+      return
+    }
+    if (name.length > 120 || existing.some(bookmark => bookmark.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+      setManageError(`That ${kind} name is already in use, or is too long.`)
+      return
+    }
+    const newBookmark: InventoryBookmark = {
+      id: `${kind}-${makeId()}`,
+      name,
+      icon: kind === 'category' ? newCategoryIcon : newRoomIcon,
+      pinned: false,
+    }
+    if (kind === 'category') {
+      setManagedCategories(previous => [...previous, newBookmark])
+      setNewCategoryName('')
+    } else {
+      setManagedRooms(previous => [...previous, newBookmark])
+      setNewRoomName('')
+    }
+    setManageError('')
+  }
+
+  function updateManagedBookmark(kind: 'category' | 'room', id: string, patch: Partial<InventoryBookmark>): void {
+    const update = (bookmarks: InventoryBookmark[]) => bookmarks.map(bookmark => bookmark.id === id ? { ...bookmark, ...patch } : bookmark)
+    if (kind === 'category') setManagedCategories(previous => update(previous))
+    else setManagedRooms(previous => update(previous))
+    setManageError('')
+  }
+
+  function saveManagedShortcuts(): void {
+    const allLists = [managedCategories, managedRooms]
+    for (const [index, list] of allLists.entries()) {
+      const kind = index === 0 ? 'category' : 'room'
+      const normalized = list.map(bookmark => bookmark.name.trim().toLocaleLowerCase())
+      if (list.some(bookmark => !bookmark.name.trim() || bookmark.name.length > 120)) {
+        setManageError(`Every ${kind} needs a name of 120 characters or fewer.`)
+        return
+      }
+      if (new Set(normalized).size !== normalized.length) {
+        setManageError(`Each ${kind} needs a different name.`)
+        return
+      }
+      if (list.some(bookmark => !INVENTORY_ICONS.includes(bookmark.icon as typeof INVENTORY_ICONS[number]))) {
+        setManageError('Choose an icon from the list for each shortcut.')
+        return
+      }
+    }
+    if (storageStatus !== 'ready') return
+
+    const categoryRenames = new Map<string, string>()
+    const roomRenames = new Map<string, string>()
+    for (const [before, after] of [
+      [snapshot.categories, managedCategories],
+      [snapshot.rooms, managedRooms],
+    ] as const) {
+      const renameMap = before === snapshot.categories ? categoryRenames : roomRenames
+      for (const oldBookmark of before) {
+        const nextBookmark = after.find(bookmark => bookmark.id === oldBookmark.id)
+        if (nextBookmark && oldBookmark.name.trim() !== nextBookmark.name.trim()) {
+          renameMap.set(oldBookmark.name.toLocaleLowerCase(), nextBookmark.name.trim())
+        }
+      }
+    }
+    const now = new Date().toISOString()
+    const updatedItems = snapshot.items.map(item => {
+      const category = categoryRenames.get(item.category.toLocaleLowerCase()) ?? item.category
+      const room = roomRenames.get(item.room.toLocaleLowerCase()) ?? item.room
+      return category === item.category && room === item.room ? item : { ...item, category, room, updatedAt: now }
+    })
+    const changedItems = updatedItems.filter((item, index) => item !== snapshot.items[index])
+    const renameEvents = changedItems.map(item => makeEvent(
+      item,
+      'edited',
+      item.amount,
+      'Category or room shortcut renamed.',
+      now,
+    ))
+    setSnapshot(previous => ({
+      ...previous,
+      items: updatedItems,
+      categories: managedCategories.map(bookmark => ({ ...bookmark, name: bookmark.name.trim() })),
+      rooms: managedRooms.map(bookmark => ({ ...bookmark, name: bookmark.name.trim() })),
+      history: [...renameEvents, ...previous.history].slice(0, MAX_EVENTS),
+    }))
+    setDialog(null)
+  }
+
+  function commitInlineField(item: InventoryItem, field: InlineField, rawValue: string): void {
+    if (storageStatus !== 'ready') return
+    const value = rawValue.trim()
+    const stringRequired: InlineField[] = ['name', 'category', 'room', 'location', 'unit']
+    if (stringRequired.includes(field) && !value) {
+      setSheetMessage(`${field === 'name' ? 'Item name' : field === 'category' ? 'Category' : field === 'room' ? 'Room' : field === 'unit' ? 'Unit' : 'Storage location'} cannot be blank.`)
+      return
+    }
+    if (field === 'reorderPoint' && (rawValue.trim() === '' || !Number.isFinite(Number(rawValue)) || Number(rawValue) < 0)) {
+      setSheetMessage('Reorder point must be zero or more.')
+      return
+    }
+    if (field === 'expiry' && value && !isValidIsoDate(value)) {
+      setSheetMessage('Enter a real expiry date, or leave the date blank.')
+      return
+    }
+    const patch: Partial<InventoryItem> = field === 'reorderPoint'
+      ? { [field]: Number(Number(rawValue).toPrecision(12)) }
+      : { [field]: value }
+    const updated = { ...item, ...patch, updatedAt: new Date().toISOString() }
+    if (itemKey(updated) !== itemKey(item) && snapshot.items.some(other => other.id !== item.id && !other.archived && itemKey(other) === itemKey(updated))) {
+      setSheetMessage('This would duplicate an active item with the same name, lot, room, and location.')
+      return
+    }
+    if (Object.entries(patch).every(([key, next]) => item[key as keyof InventoryItem] === next)) return
+
+    const now = updated.updatedAt
+    const event = makeEvent(updated, 'edited', updated.amount, `Updated ${field}.`, now)
+    const nextSnapshot: InventorySnapshot = {
+      ...snapshot,
+      items: snapshot.items.map(current => current.id === item.id ? updated : current),
+      history: [event, ...snapshot.history].slice(0, MAX_EVENTS),
+      categories: field === 'category' ? ensureBookmark(snapshot.categories, value, 'category') : snapshot.categories,
+      rooms: field === 'room' ? ensureBookmark(snapshot.rooms, value, 'room') : snapshot.rooms,
+    }
+    pendingStockFeedbackRef.current = { snapshot: nextSnapshot, itemId: item.id }
+    setSnapshot(nextSnapshot)
+    if (practice) showStockFeedback(item.id)
+    setSheetMessage('')
+  }
+
   function updateDraft<K extends keyof ItemDraft>(key: K, value: ItemDraft[K]): void {
     setDraft(previous => ({ ...previous, [key]: value }))
     setFormError('')
@@ -558,21 +762,23 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
   function saveItem(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault()
     if (storageStatus !== 'ready') return
+    const editing = dialog?.type === 'item' ? dialog.item : null
     if (dialog?.type === 'item' && !dialog.item && snapshot.items.length >= MAX_ITEMS) {
       setFormError(`This inventory can hold up to ${MAX_ITEMS.toLocaleString()} items.`)
       return
     }
     const name = draft.name.trim()
     const category = draft.category.trim()
+    const room = draft.room.trim()
     const location = draft.location.trim()
     const unit = draft.unit.trim()
-    const amount = Number(Number(draft.amount).toPrecision(12))
+    const amount = editing ? editing.amount : Number(Number(draft.amount).toPrecision(12))
     const reorderPoint = Number(Number(draft.reorderPoint).toPrecision(12))
-    if (!name || !category || !location || !unit) {
-      setFormError('Enter an item name, category, storage location, and unit.')
+    if (!name || !category || !room || !location || !unit) {
+      setFormError('Enter an item name, category, room, storage location, and unit.')
       return
     }
-    if (draft.amount.trim() === '' || !Number.isFinite(amount) || amount < 0) {
+    if (!editing && (draft.amount.trim() === '' || !Number.isFinite(amount) || amount < 0)) {
       setFormError('In-stock amount must be a number at or above zero.')
       return
     }
@@ -584,21 +790,34 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
       setFormError('Enter a real expiry date, or leave the date blank.')
       return
     }
-    const candidateKey = itemKey({ name, lot: draft.lot, location })
+    if (draft.sdsUrl.trim()) {
+      try {
+        const url = new URL(draft.sdsUrl.trim())
+        if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error()
+      } catch {
+        setFormError('Enter a full HTTPS or HTTP SDS link.')
+        return
+      }
+    }
+    const candidateKey = itemKey({ name, lot: draft.lot, room, location })
     const duplicate = snapshot.items.find(item => item.id !== (dialog?.type === 'item' ? dialog.item?.id : undefined)
       && !item.archived && itemKey(item) === candidateKey)
     if (duplicate) {
-      setFormError('An active item with the same name, lot, and location already exists.')
+      setFormError('An active item with the same name, lot, room, and location already exists.')
       return
     }
     const now = new Date().toISOString()
-    const editing = dialog?.type === 'item' ? dialog.item : null
     const next: InventoryItem = {
       id: editing?.id ?? makeId(),
       name,
       category,
+      room,
       location,
       lot: draft.lot.trim(),
+      catalogNumber: draft.catalogNumber.trim(),
+      casNumber: draft.casNumber.trim(),
+      supplier: draft.supplier.trim(),
+      sdsUrl: draft.sdsUrl.trim(),
       unit,
       amount,
       reorderPoint,
@@ -613,6 +832,8 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
     setSnapshot(previous => ({
       items: editing ? previous.items.map(item => item.id === next.id ? next : item) : [next, ...previous.items],
       history: [historyEvent, ...previous.history].slice(0, MAX_EVENTS),
+      categories: ensureBookmark(previous.categories, category, 'category'),
+      rooms: ensureBookmark(previous.rooms, room, 'room'),
     }))
     setDialog(null)
   }
@@ -644,6 +865,8 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
     const nextSnapshot: InventorySnapshot = {
       items: snapshot.items.map(item => item.id === updated.id ? updated : item),
       history: [change, ...snapshot.history].slice(0, MAX_EVENTS),
+      categories: snapshot.categories,
+      rooms: snapshot.rooms,
     }
     setSnapshot(nextSnapshot)
     if (practice) showStockFeedback(updated.id)
@@ -666,6 +889,8 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
     setSnapshot(previous => ({
       items: previous.items.map(item => item.id === updated.id ? updated : item),
       history: [change, ...previous.history].slice(0, MAX_EVENTS),
+      categories: previous.categories,
+      rooms: previous.rooms,
     }))
     setFilter('all')
     setDialog(null)
@@ -693,13 +918,28 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
   }
 
   function exportCsv(): void {
-    const headers = ['Name', 'Category', 'Location', 'Lot', 'Unit', 'Amount', 'Reorder point', 'Expiry', 'Notes', 'Archived']
-    const rows = snapshot.items.map(item => [
-      item.name, item.category, item.location, item.lot, item.unit, item.amount, item.reorderPoint,
-      item.expiry, item.notes, item.archived ? 'Yes' : 'No',
+    const headers = ['ID', 'Name', 'Category', 'Room', 'Storage location', 'Lot', 'Catalog number', 'CAS number',
+      'Supplier', 'SDS link', 'Unit', 'Amount', 'Reorder point', 'Expiry', 'Notes', 'Archived']
+    const rows = visibleItems.map(item => [
+      item.id, item.name, item.category, item.room, item.location, item.lot, item.catalogNumber, item.casNumber,
+      item.supplier, item.sdsUrl, item.unit, item.amount, item.reorderPoint, item.expiry, item.notes,
+      item.archived ? 'Yes' : 'No',
     ])
     const csv = [headers, ...rows].map(row => row.map(escapeCsv).join(',')).join('\r\n')
-    downloadFile(practice ? 'easylab-inventory-practice.csv' : 'easylab-inventory.csv', `\uFEFF${csv}`, 'text/csv;charset=utf-8')
+    downloadFile(`${practice ? 'easylab-inventory-practice' : 'easylab-inventory'}-${exportSelectionSlug()}.csv`, `\uFEFF${csv}`, 'text/csv;charset=utf-8')
+  }
+
+  function exportExcel(): void {
+    if (practice || storageStatus !== 'ready' || visibleItems.length === 0) return
+    beginBlobDownload(`easylab-inventory-${exportSelectionSlug()}.xlsx`, createInventoryWorkbook(visibleItems))
+  }
+
+  function exportSelectionSlug(): string {
+    const bookmark = selectedBookmark
+      ? (selectedBookmark.kind === 'category' ? snapshot.categories : snapshot.rooms).find(value => value.id === selectedBookmark.id)
+      : null
+    const label = bookmark?.name ?? (filter === 'all' ? 'all-items' : filter)
+    return label.normalize('NFKD').toLocaleLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'inventory'
   }
 
   function downloadRecoveryCopy(): void {
@@ -748,7 +988,7 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
         : `Added items from ${dialog.fileName}.`,
     )
     if (importMode === 'replace' || storageStatus === 'corrupt') {
-      setSnapshot({ items: imported.items, history: [importedEvent, ...imported.history].slice(0, MAX_EVENTS) })
+      setSnapshot({ ...imported, history: [importedEvent, ...imported.history].slice(0, MAX_EVENTS) })
     } else {
       const ids = new Set(snapshot.items.map(item => item.id))
       const keys = new Set(snapshot.items.map(itemKey))
@@ -762,6 +1002,8 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
       setSnapshot(previous => ({
         items: [...accepted, ...previous.items],
         history: [importedEvent, ...acceptedHistory, ...previous.history].slice(0, MAX_EVENTS),
+        categories: mergeBookmarks(previous.categories, imported.categories),
+        rooms: mergeBookmarks(previous.rooms, imported.rooms),
       }))
     }
     setStorageStatus('ready')
@@ -772,6 +1014,34 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
   }
 
   const displayedHistory = showAllHistory ? snapshot.history : snapshot.history.slice(0, 8)
+
+  function renderBookmarks(kind: SelectedBookmark['kind'], bookmarks: InventoryBookmark[], compact: boolean): ReactNode {
+    return sortedBookmarks(bookmarks).map(bookmark => {
+      const count = activeItems.filter(item => (kind === 'category' ? item.category : item.room).toLocaleLowerCase() === bookmark.name.toLocaleLowerCase()).length
+      return <div key={bookmark.id} className={`li-bookmark ${compact ? 'li-bookmark-compact' : ''}`}>
+        <button
+          type="button"
+          className={`li-bookmark-open ${selectedBookmark?.kind === kind && selectedBookmark.id === bookmark.id ? 'li-bookmark-selected' : ''}`}
+          aria-pressed={selectedBookmark?.kind === kind && selectedBookmark.id === bookmark.id}
+          aria-label={`Open ${bookmark.name} stock sheet`}
+          data-testid={`inventory-bookmark-${kind}-${bookmark.id.replace(/^(category|room)-/, '')}`}
+          onClick={() => openBookmark(kind, bookmark)}
+        >
+          <span className="li-bookmark-art"><img src={bookmarkAssetUrl(bookmark.icon)} alt="" aria-hidden="true" onError={event => { event.currentTarget.hidden = true }} /><span aria-hidden="true">{iconLabel(bookmark.icon).slice(0, 1)}</span></span>
+          <span className="li-bookmark-copy"><strong>{bookmark.name}</strong><small>{count} {count === 1 ? 'item' : 'items'}</small></span>
+        </button>
+        <button type="button" className={`li-bookmark-pin ${bookmark.pinned ? 'is-pinned' : ''}`} aria-label={`${bookmark.pinned ? 'Unpin' : 'Pin'} ${bookmark.name}`} title={`${bookmark.pinned ? 'Unpin' : 'Pin'} favorite`} onClick={() => toggleBookmarkPin(kind, bookmark.id)}>{bookmark.pinned ? '★' : '☆'}</button>
+      </div>
+    })
+  }
+
+  function renderManagedBookmarks(kind: 'category' | 'room', bookmarks: InventoryBookmark[]): ReactNode {
+    return bookmarks.map(bookmark => <div className="li-manage-bookmark" key={bookmark.id}>
+      <label><span>{kind === 'category' ? 'Category' : 'Room'} name</span><input aria-label={`${kind === 'category' ? 'Category' : 'Room'} shortcut ${bookmark.name}`} value={bookmark.name} maxLength={120} onChange={event => updateManagedBookmark(kind, bookmark.id, { name: event.currentTarget.value })} /></label>
+      <label><span>Illustration</span><select aria-label={`Icon for ${bookmark.name}`} value={bookmark.icon} onChange={event => updateManagedBookmark(kind, bookmark.id, { icon: event.currentTarget.value })}>{INVENTORY_ICONS.map(icon => <option key={icon} value={icon}>{iconLabel(icon)}</option>)}</select></label>
+      <button type="button" className={`li-pin-button ${bookmark.pinned ? 'is-pinned' : ''}`} aria-label={`${bookmark.pinned ? 'Unpin' : 'Pin'} ${bookmark.name}`} onClick={() => updateManagedBookmark(kind, bookmark.id, { pinned: !bookmark.pinned })}>{bookmark.pinned ? '★ Pinned' : '☆ Pin favorite'}</button>
+    </div>)
+  }
 
   return (
     <main className="lab-inventory" data-practice-mode={practice ? 'true' : undefined}>
@@ -789,7 +1059,7 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
           <img className="li-tool-icon" src={inventoryIcon} alt="" width="52" height="52" />
           <div>
             <h1>Lab Inventory</h1>
-            <p className="li-lede">Keep track of reagents and supplies across your lab.</p>
+            <p className="li-lede">Find, update, and export your lab stock from one place.</p>
           </div>
         </div>
         <div className="li-header-actions">
@@ -803,9 +1073,14 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
           <button className="li-button li-button-subtle" type="button" data-testid="inventory-export-json" data-practice-anchor={practice ? 'inventory-export-backup' : undefined} onClick={() => void exportJson()} disabled={storageStatus !== 'ready' || snapshot.items.length === 0}>
             <svg aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M8 2v8m-3-3 3 3 3-3M3 12.5h10" /></svg> Back up inventory
           </button>
-          <button className="li-button li-button-subtle" type="button" data-testid="inventory-export-csv" onClick={exportCsv} disabled={storageStatus !== 'ready' || snapshot.items.length === 0}>
+          {!practice && <button className="li-button li-button-primary" type="button" data-testid="inventory-export-xlsx" onClick={exportExcel} disabled={storageStatus !== 'ready' || visibleItems.length === 0}>
+            <svg aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M2 2.5h12v11H2zM5 5l6 6m0-6-6 6M2 6h12M6 2.5v3.5m4-3.5v3.5" /></svg> Export Excel
+          </button>}
+          <button className="li-button li-button-subtle" type="button" data-testid="inventory-export-csv" onClick={exportCsv} disabled={storageStatus !== 'ready' || visibleItems.length === 0}>
             <svg aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M3 1.5h6l4 4v9H3v-13Z"/><path d="M9 1.5v4h4m-7 3h4m-4 2h4m-4 2h3"/></svg> Export CSV
           </button>
+          {!practice && <button className="li-button li-button-subtle" type="button" data-testid="inventory-manage-shortcuts" onClick={openManageShortcuts} disabled={storageStatus !== 'ready'}>Manage shortcuts</button>}
+          {!practice && <button className="li-button li-button-subtle" type="button" data-testid="inventory-toggle-sheet" aria-pressed={view === 'sheet'} onClick={() => { setSelectedBookmark(null); setView(view === 'sheet' ? 'cards' : 'sheet'); setFilter('all'); setQuery('') }}>{view === 'sheet' ? 'Back to cards' : 'Stock sheet'}</button>}
           <button className="li-button li-button-primary" type="button" onClick={openNewItem} disabled={storageStatus !== 'ready'} data-testid="inventory-add">
             <svg aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M8 3v10M3 8h10" /></svg> Add item
           </button>
@@ -831,9 +1106,18 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
       {importError && <div className="li-message li-message-error" role="alert"><p>{importError}</p><button type="button" aria-label="Dismiss import error" onClick={() => setImportError('')}>×</button></div>}
 
       {storageStatus === 'ready' && <>
+        {!practice && view === 'cards' && <section className="li-shortcut-home" aria-labelledby="li-shortcut-home-title">
+          <div className="li-shortcut-home-heading"><div><h2 id="li-shortcut-home-title">Start with a category or room</h2><p>Choose a shelf to see its live stock sheet.</p></div><button type="button" className="li-button li-button-subtle" onClick={() => { setSelectedBookmark(null); setView('sheet'); setFilter('all') }}>See all stock</button></div>
+          <div className="li-bookmark-section"><h3>Categories</h3><div className="li-bookmark-grid">{renderBookmarks('category', snapshot.categories, false)}</div></div>
+          <div className="li-bookmark-section"><h3>Rooms</h3><div className="li-bookmark-grid li-room-bookmark-grid">{renderBookmarks('room', snapshot.rooms, false)}</div></div>
+        </section>}
+        {!practice && view === 'sheet' && <section className="li-shortcut-working" aria-label="Inventory shortcuts">
+          <div className="li-shortcut-working-heading"><strong>Jump to</strong><div><button type="button" className="li-text-button" onClick={openInventoryHome}>Inventory home</button><button type="button" className="li-text-button" onClick={openManageShortcuts}>Manage shortcuts</button></div></div>
+          <div className="li-shortcut-scroll">{renderBookmarks('category', snapshot.categories, true)}<span aria-hidden="true" className="li-shortcut-divider" />{renderBookmarks('room', snapshot.rooms, true)}</div>
+        </section>}
         <section className="li-inventory-panel" aria-labelledby="li-list-title">
           <div className="li-panel-heading">
-            <div><h2 id="li-list-title">Your supplies</h2><p>Search by item, lot, location, or note.</p></div>
+            <div><p className="li-eyebrow">{view === 'sheet' ? 'WORKING STOCK' : 'INVENTORY'}</p><h2 id="li-list-title">{selectedBookmark ? (selectedBookmark.kind === 'category' ? snapshot.categories : snapshot.rooms).find(value => value.id === selectedBookmark.id)?.name : view === 'sheet' ? 'All stock' : 'Your supplies'}</h2><p>{view === 'sheet' ? 'Search and edit cells with your keyboard. Changes save on this device.' : 'Search by item, lot, room, location, supplier, or note.'}</p></div>
             <label className="li-search"><span aria-hidden="true">⌕</span><input type="search" value={query} onChange={event => setQuery(event.currentTarget.value)} placeholder="Search inventory" aria-label="Search inventory" /></label>
           </div>
           <div className="li-filter-row" role="group" aria-label="Filter inventory">
@@ -847,7 +1131,34 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
             })}
           </div>
 
-          <div className="li-item-list" aria-live="polite">
+          {view === 'sheet' && !practice ? <>
+            {sheetMessage && <div className="li-sheet-message" role="alert">{sheetMessage}<button type="button" aria-label="Dismiss spreadsheet message" onClick={() => setSheetMessage('')}>×</button></div>}
+            <div className="li-sheet-wrap" data-testid="inventory-stock-sheet" role="region" aria-label="Editable inventory stock sheet" tabIndex={0}>
+              <table className="li-stock-sheet">
+                <thead><tr><th scope="col">Item</th><th scope="col">Category</th><th scope="col">Room</th><th scope="col">Storage location</th><th scope="col">Lot</th><th scope="col">In stock</th><th scope="col">Unit</th><th scope="col">Reorder at</th><th scope="col">Expiry</th><th scope="col">Supplier</th><th scope="col">SDS</th><th scope="col">Actions</th></tr></thead>
+                <tbody>{visibleItems.map(item => <tr key={item.id} data-testid="inventory-sheet-row" data-item-id={item.id}>
+                  <td><InlineCell value={item.name} label={`Item name for ${item.name}`} field="name" onCommit={value => commitInlineField(item, 'name', value)} /></td>
+                  <td><InlineCell value={item.category} label={`Category for ${item.name}`} field="category" listId="li-categories" onCommit={value => commitInlineField(item, 'category', value)} /></td>
+                  <td><InlineCell value={item.room} label={`Room for ${item.name}`} field="room" listId="li-rooms" onCommit={value => commitInlineField(item, 'room', value)} /></td>
+                  <td><InlineCell value={item.location} label={`Storage location for ${item.name}`} field="location" onCommit={value => commitInlineField(item, 'location', value)} /></td>
+                  <td><InlineCell value={item.lot} label={`Lot for ${item.name}`} field="lot" onCommit={value => commitInlineField(item, 'lot', value)} /></td>
+                  <td><output className="li-stock-readonly" aria-label={`In stock for ${item.name}`} aria-readonly="true">{formatQuantity(item.amount)}</output></td>
+                  <td><InlineCell value={item.unit} label={`Unit for ${item.name}`} field="unit" onCommit={value => commitInlineField(item, 'unit', value)} /></td>
+                  <td><InlineCell value={String(item.reorderPoint)} label={`Reorder point for ${item.name}`} field="reorderPoint" inputType="number" onCommit={value => commitInlineField(item, 'reorderPoint', value)} /></td>
+                  <td><InlineCell value={item.expiry} label={`Expiry for ${item.name}`} field="expiry" inputType="date" onCommit={value => commitInlineField(item, 'expiry', value)} /></td>
+                  <td><InlineCell value={item.supplier} label={`Supplier for ${item.name}`} field="supplier" onCommit={value => commitInlineField(item, 'supplier', value)} /></td>
+                  <td>{item.sdsUrl ? <a className="li-sds-link" href={item.sdsUrl} target="_blank" rel="noreferrer">Open SDS<span className="li-visually-hidden"> for {item.name}</span></a> : <button type="button" className="li-text-button" onClick={() => openEditItem(item)}>Add link</button>}</td>
+                  <td><div className="li-sheet-actions">
+                    {!item.archived && <><button type="button" className="li-small-button" onClick={() => { setAdjustAmount(''); setAdjustError(''); setDialog({ type: 'adjust', itemId: item.id, action: 'received' }) }}>Receive</button><button type="button" className="li-small-button" onClick={() => { setAdjustAmount(''); setAdjustError(''); setDialog({ type: 'adjust', itemId: item.id, action: 'used' }) }} disabled={item.amount <= 0}>Use</button></>}
+                    <button type="button" className="li-menu-button" aria-label={`Edit ${item.name}`} onClick={() => openEditItem(item)}>Edit</button>
+                    <button type="button" className="li-menu-button" aria-label={`${item.archived ? 'Restore' : 'Archive'} ${item.name}`} onClick={() => setDialog({ type: 'archive', itemId: item.id })}>{item.archived ? 'Restore' : 'Archive'}</button>
+                  </div></td>
+                </tr>)}</tbody>
+              </table>
+              {visibleItems.length === 0 && <div className="li-empty li-sheet-empty"><span className="li-empty-icon" aria-hidden="true">▤</span><h3>{query ? 'No matching items' : selectedBookmark ? 'This shelf is ready for stock' : 'Your stock sheet is empty'}</h3><p>{query ? 'Try another item name, room, supplier, or lot.' : 'Add an item here, then filter it by category or room any time.'}</p><button type="button" className="li-button li-button-primary" onClick={openNewItem}>Add item</button></div>}
+            </div>
+            <div className="li-list-footer">Showing {visibleItems.length} {visibleItems.length === 1 ? 'item' : 'items'} · Inline edits save when you press Enter, Tab, or leave a cell.</div>
+          </> : <div className="li-item-list" aria-live="polite">
             {visibleItems.length === 0 ? <div className="li-empty">
               <span className="li-empty-icon" aria-hidden="true">▤</span>
               <h3>{query ? 'No matching items' : filter === 'archived' ? 'No archived items' : filter === 'all' ? 'Your inventory starts here' : 'Nothing to review'}</h3>
@@ -863,8 +1174,8 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
               onArchive={target => setDialog({ type: 'archive', itemId: target.id })}
               onRestore={target => setDialog({ type: 'archive', itemId: target.id })}
             />)}
-          </div>
-          {snapshot.items.length > 0 && <div className="li-list-footer">Showing {visibleItems.length} of {filter === 'archived' ? snapshot.items.filter(item => item.archived).length : activeItems.length} {filter === 'archived' ? 'archived' : 'active'} items</div>}
+          </div>}
+          {view === 'cards' && snapshot.items.length > 0 && <div className="li-list-footer">Showing {visibleItems.length} of {filter === 'archived' ? snapshot.items.filter(item => item.archived).length : activeItems.length} {filter === 'archived' ? 'archived' : 'active'} items</div>}
         </section>
 
         <section className="li-stat-grid" aria-label="Inventory summary">
@@ -895,12 +1206,19 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
         {dialog?.type === 'item' && <form className="li-dialog-content" onSubmit={saveItem} noValidate>
           <div className="li-dialog-heading"><div><p className="li-eyebrow">INVENTORY ITEM</p><h2 id="li-dialog-title">{dialog.item ? 'Edit item' : 'Add item'}</h2></div><button className="li-icon-button" type="button" aria-label="Close" onClick={() => setDialog(null)}>×</button></div>
           <div className="li-form-grid">
-          <Field label="Item name" required><input autoFocus required data-testid="inventory-name" value={draft.name} onChange={event => updateDraft('name', event.currentTarget.value)} maxLength={120} placeholder="e.g. PBS, 1×" /></Field>
-          <Field label="Category" required><input required list="li-categories" value={draft.category} onChange={event => updateDraft('category', event.currentTarget.value)} maxLength={60} placeholder="e.g. Reagent" /><datalist id="li-categories">{CATEGORIES.map(category => <option key={category} value={category} />)}</datalist></Field>
+            <Field label="Item name" required><input autoFocus required data-testid="inventory-name" value={draft.name} onChange={event => updateDraft('name', event.currentTarget.value)} maxLength={120} placeholder="e.g. PBS, 1×" /></Field>
+            <Field label="Category" required><input required list="li-categories" value={draft.category} onChange={event => updateDraft('category', event.currentTarget.value)} maxLength={60} placeholder="e.g. Chemicals" /><datalist id="li-categories">{snapshot.categories.map(category => <option key={category.id} value={category.name} />)}</datalist></Field>
+            <Field label="Room" required><input required list="li-rooms" value={draft.room} onChange={event => updateDraft('room', event.currentTarget.value)} maxLength={120} placeholder="e.g. Surgery room" /><datalist id="li-rooms">{snapshot.rooms.map(room => <option key={room.id} value={room.name} />)}</datalist></Field>
             <Field label="Storage location" required><input required value={draft.location} onChange={event => updateDraft('location', event.currentTarget.value)} maxLength={120} placeholder="e.g. Fridge 2 · Shelf B" /></Field>
             <Field label="Lot or reference"><input value={draft.lot} onChange={event => updateDraft('lot', event.currentTarget.value)} maxLength={120} placeholder="Optional" /></Field>
+            <Field label="Catalog number"><input value={draft.catalogNumber} onChange={event => updateDraft('catalogNumber', event.currentTarget.value)} maxLength={120} placeholder="Optional" /></Field>
+            <Field label="CAS number"><input value={draft.casNumber} onChange={event => updateDraft('casNumber', event.currentTarget.value)} maxLength={80} placeholder="Optional" /></Field>
+            <Field label="Supplier"><input value={draft.supplier} onChange={event => updateDraft('supplier', event.currentTarget.value)} maxLength={120} placeholder="Optional" /></Field>
+            <Field label="SDS link" help="Use a full HTTPS or HTTP link."><input type="url" value={draft.sdsUrl} onChange={event => updateDraft('sdsUrl', event.currentTarget.value)} maxLength={2000} placeholder="https://…" /></Field>
             <Field label="Unit" required><input required value={draft.unit} onChange={event => updateDraft('unit', event.currentTarget.value)} maxLength={32} placeholder="e.g. mL, tubes, g" /></Field>
-            <Field label="Amount in stock" required><input required type="number" min="0" step="any" value={draft.amount} onChange={event => updateDraft('amount', event.currentTarget.value)} /></Field>
+            {dialog.item
+              ? <Field label="In stock" help="Use Receive or Use to change this count."><output className="li-current-stock" aria-label={`In stock for ${dialog.item.name}`} aria-readonly="true">{formatQuantity(dialog.item.amount)} {dialog.item.unit}</output></Field>
+              : <Field label="Amount in stock" required help="This is the starting count. Later changes use Receive or Use."><input required type="number" min="0" step="any" value={draft.amount} onChange={event => updateDraft('amount', event.currentTarget.value)} /></Field>}
             <Field label="Reorder point" required help="Show low stock at or below this amount."><input required type="number" min="0" step="any" value={draft.reorderPoint} onChange={event => updateDraft('reorderPoint', event.currentTarget.value)} /></Field>
             <Field label="Expiry date" help="Leave blank if there is no expiry date."><input type="date" value={draft.expiry} onChange={event => updateDraft('expiry', event.currentTarget.value)} /></Field>
             <Field label="Notes" className="li-field-wide"><textarea rows={3} maxLength={1000} value={draft.notes} onChange={event => updateDraft('notes', event.currentTarget.value)} placeholder="Optional handling or ordering notes" /></Field>
@@ -908,6 +1226,19 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
           {formError && <p className="li-form-error" role="alert">{formError}</p>}
           <div className="li-dialog-actions"><button className="li-button li-button-subtle" type="button" onClick={() => setDialog(null)}>Cancel</button><button className="li-button li-button-primary" type="submit" data-testid="inventory-save" disabled={storageStatus !== 'ready'}>{dialog.item ? 'Save changes' : 'Add to inventory'}</button></div>
         </form>}
+
+        {dialog?.type === 'manage' && <div className="li-dialog-content li-manage-dialog">
+          <div className="li-dialog-heading"><div><p className="li-eyebrow">MAKE IT YOURS</p><h2 id="li-dialog-title">Manage shortcuts</h2></div><button className="li-icon-button" type="button" aria-label="Close" onClick={() => setDialog(null)}>×</button></div>
+          <p className="li-dialog-intro">Rename a category or room, choose its illustration, and pin the places you visit most. Renaming updates the same stock records everywhere.</p>
+          <section className="li-manage-section"><h3>Categories</h3><div className="li-manage-list">{renderManagedBookmarks('category', managedCategories)}</div>
+            <form className="li-add-shortcut" onSubmit={event => addManagedBookmark(event, 'category')}><label><span>New category</span><input aria-label="New category name" value={newCategoryName} onChange={event => { setNewCategoryName(event.currentTarget.value); setManageError('') }} maxLength={120} placeholder="e.g. Buffers" /></label><label><span>Icon</span><select aria-label="New category icon" value={newCategoryIcon} onChange={event => setNewCategoryIcon(event.currentTarget.value)}>{INVENTORY_ICONS.map(icon => <option key={icon} value={icon}>{iconLabel(icon)}</option>)}</select></label><button className="li-button li-button-subtle" type="submit">Add category</button></form>
+          </section>
+          <section className="li-manage-section"><h3>Rooms</h3><div className="li-manage-list">{renderManagedBookmarks('room', managedRooms)}</div>
+            <form className="li-add-shortcut" onSubmit={event => addManagedBookmark(event, 'room')}><label><span>New room</span><input aria-label="New room name" value={newRoomName} onChange={event => { setNewRoomName(event.currentTarget.value); setManageError('') }} maxLength={120} placeholder="e.g. Cell culture room" /></label><label><span>Icon</span><select aria-label="New room icon" value={newRoomIcon} onChange={event => setNewRoomIcon(event.currentTarget.value)}>{INVENTORY_ICONS.map(icon => <option key={icon} value={icon}>{iconLabel(icon)}</option>)}</select></label><button className="li-button li-button-subtle" type="submit">Add room</button></form>
+          </section>
+          {manageError && <p className="li-form-error" role="alert">{manageError}</p>}
+          <div className="li-dialog-actions"><button className="li-button li-button-subtle" type="button" onClick={() => setDialog(null)}>Cancel</button><button className="li-button li-button-primary" type="button" onClick={saveManagedShortcuts} disabled={storageStatus !== 'ready'}>Save shortcuts</button></div>
+        </div>}
 
         {dialog?.type === 'adjust' && currentDialogItem && <form className="li-dialog-content" onSubmit={applyAdjustment} noValidate>
           <div className="li-dialog-heading"><div><p className="li-eyebrow">STOCK CHANGE</p><h2 id="li-dialog-title">{dialog.action === 'received' ? 'Receive stock' : 'Record use'}</h2></div><button className="li-icon-button" type="button" aria-label="Close" onClick={() => setDialog(null)}>×</button></div>
@@ -927,7 +1258,7 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
           <div className="li-dialog-heading"><div><p className="li-eyebrow">BACKUP REVIEW</p><h2 id="li-dialog-title">Import inventory</h2></div><button className="li-icon-button" type="button" aria-label="Close" onClick={() => setDialog(null)}>×</button></div>
           <div className="li-import-file"><span className="li-file-glyph" aria-hidden="true">JSON</span><div><strong>{dialog.fileName}</strong><span>{dialog.snapshot.items.length} items · {dialog.snapshot.history.length} recorded changes</span></div></div>
           {storageStatus === 'corrupt' ? <div className="li-import-warning"><strong>The saved inventory could not be read.</strong><p>Restoring this file replaces it. Download the recovery copy first, then confirm that you have saved it.</p><label className="li-check-row"><input type="checkbox" checked={recoveryAcknowledged} onChange={event => setRecoveryAcknowledged(event.currentTarget.checked)} /> I saved a copy of the current data, or accept replacing it.</label></div> : <>
-            <p className="li-dialog-intro">{matchingImportCount > 0 ? `${matchingImportCount} imported item${matchingImportCount === 1 ? ' matches' : 's match'} existing IDs or name, lot, and location.` : 'No imported items match what is already saved.'}</p>
+            <p className="li-dialog-intro">{matchingImportCount > 0 ? `${matchingImportCount} imported item${matchingImportCount === 1 ? ' matches' : 's match'} existing IDs or name, lot, room, and location.` : 'No imported items match what is already saved.'}</p>
             <fieldset className="li-import-options"><legend>Choose what to do</legend>
               <label className="li-import-option"><input type="radio" name="import-mode" value="merge" checked={importMode === 'merge'} onChange={() => setImportMode('merge')} /><span><strong>Add new items</strong><small>Keep current items and skip matches.</small></span></label>
               <label className="li-import-option"><input type="radio" name="import-mode" value="replace" checked={importMode === 'replace'} onChange={() => setImportMode('replace')} /><span><strong>Replace all saved data</strong><small>Use the backup items and change history.</small></span></label>
@@ -947,6 +1278,56 @@ function Field({ label, required, help, className = '', children }: { label: str
     {children}
     {help && <small>{help}</small>}
   </label>
+}
+
+type InlineCellProps = {
+  value: string
+  label: string
+  field: InlineField
+  inputType?: 'text' | 'number' | 'date'
+  listId?: string
+  onCommit: (value: string) => void
+}
+
+function InlineCell(props: InlineCellProps) {
+  return <InlineCellInput key={`${props.field}:${props.value}`} {...props} />
+}
+
+function InlineCellInput({ value, label, field, inputType = 'text', listId, onCommit }: InlineCellProps) {
+  const [draft, setDraft] = useState(value)
+  const cancelOnBlurRef = useRef(false)
+
+  return <input
+    className={`li-cell-input li-cell-${field}`}
+    type={inputType}
+    min={inputType === 'number' ? '0' : undefined}
+    step={inputType === 'number' ? 'any' : undefined}
+    maxLength={inputType === 'text' ? 120 : undefined}
+    list={listId}
+    aria-label={label}
+    title="Press Enter or Tab to save this cell"
+    value={draft}
+    onChange={event => setDraft(event.currentTarget.value)}
+    onBlur={event => {
+      if (cancelOnBlurRef.current) {
+        cancelOnBlurRef.current = false
+        return
+      }
+      onCommit(event.currentTarget.value)
+    }}
+    onKeyDown={event => {
+      if (event.key === 'Enter') {
+        event.preventDefault()
+        event.currentTarget.blur()
+      } else if (event.key === 'Escape') {
+        event.preventDefault()
+        cancelOnBlurRef.current = true
+        event.currentTarget.value = value
+        setDraft(value)
+        event.currentTarget.blur()
+      }
+    }}
+  />
 }
 
 function InventoryRow({
@@ -978,8 +1359,8 @@ function InventoryRow({
   const isPracticeSample = practice && item.id === PRACTICE_PBS_ID
 
   return <article className={`li-item-card ${item.archived ? 'li-item-archived' : ''} ${updated ? 'li-item-updated' : ''}`} aria-label={`${item.name}, ${item.amount} ${item.unit}`} aria-live={updated ? 'polite' : undefined} data-testid="inventory-item-card" data-practice-anchor={isPracticeSample ? 'inventory-practice-item' : undefined}>
-    <div className="li-item-main"><span className="li-item-avatar" aria-hidden="true">{item.name.slice(0, 1).toLocaleUpperCase()}</span><div><h3>{item.name}</h3><p>{item.category}{item.lot ? ` · Lot ${item.lot}` : ''}</p>{item.notes && <small className="li-item-note">{item.notes}</small>}</div></div>
-    <div className="li-item-meta"><span className="li-item-meta-label">Location</span><strong>{item.location}</strong></div>
+    <div className="li-item-main"><span className="li-item-avatar" aria-hidden="true">{item.name.slice(0, 1).toLocaleUpperCase()}</span><div><h3>{item.name}</h3><p>{item.category} · {item.room}{item.lot ? ` · Lot ${item.lot}` : ''}</p>{item.supplier && <small className="li-item-note">{item.supplier}{item.catalogNumber ? ` · ${item.catalogNumber}` : ''}</small>}{item.notes && <small className="li-item-note">{item.notes}</small>}{item.sdsUrl && <a className="li-sds-link" href={item.sdsUrl} target="_blank" rel="noreferrer">Open safety sheet<span className="li-visually-hidden"> for {item.name}</span></a>}</div></div>
+    <div className="li-item-meta"><span className="li-item-meta-label">Storage location</span><strong>{item.location}</strong></div>
     <div className="li-item-meta"><span className="li-item-meta-label">Expiry</span><strong className={isExpired(item) ? 'li-expired-text' : ''}>{expiryLabel}</strong></div>
     <div className="li-item-stock"><span className="li-item-meta-label">In stock</span><strong className={updated ? 'li-stock-value-updated' : undefined}>{formatQuantity(item.amount)} <small>{item.unit}</small></strong>{updated && <span className="li-stock-feedback" role="status">{practice ? 'Updated' : 'Saved'}</span>}<span>Reorder at {formatQuantity(item.reorderPoint)}</span></div>
     <div className="li-item-status" aria-label="Status">{badges.map(badge => <span key={badge.label} className={`li-badge li-badge-${badge.kind}`}>{badge.label}</span>)}</div>
