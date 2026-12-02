@@ -271,8 +271,8 @@ function iconLabel(icon: string): string {
   return icon.split('-').map(part => `${part.slice(0, 1).toLocaleUpperCase()}${part.slice(1)}`).join(' ')
 }
 
-function bookmarkAssetUrl(icon: string): string {
-  return `${import.meta.env.BASE_URL}workspace-art/${icon}.svg`
+function bookmarkAssetUrl(icon: string, compact = false): string {
+  return `${import.meta.env.BASE_URL}workspace-art/${icon}${compact ? '-small' : ''}.svg`
 }
 
 function makePracticeSnapshot(): InventorySnapshot {
@@ -312,6 +312,7 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
   const [storageMessage, setStorageMessage] = useState('')
   const [recoveryText, setRecoveryText] = useState<string | null>(null)
   const [query, setQuery] = useState('')
+  const [shortcutQuery, setShortcutQuery] = useState('')
   const [filter, setFilter] = useState<FilterKey>('all')
   const [viewPreference] = useState(() => initialInventoryView(practice))
   const [view, setView] = useState<InventoryView>(() => viewPreference.view)
@@ -594,6 +595,7 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
   }
 
   function openInventoryHome(): void {
+    setShortcutQuery('')
     setSelectedBookmark(null)
     setFilter('all')
     setQuery('')
@@ -1013,6 +1015,9 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
     setFilter('all')
   }
 
+  const matchShortcut = (bookmark: InventoryBookmark) => bookmark.name.toLocaleLowerCase().includes(shortcutQuery.trim().toLocaleLowerCase())
+  const homeCategories = snapshot.categories.filter(matchShortcut)
+  const homeRooms = snapshot.rooms.filter(matchShortcut)
   const displayedHistory = showAllHistory ? snapshot.history : snapshot.history.slice(0, 8)
 
   function renderBookmarks(kind: SelectedBookmark['kind'], bookmarks: InventoryBookmark[], compact: boolean): ReactNode {
@@ -1027,7 +1032,7 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
           data-testid={`inventory-bookmark-${kind}-${bookmark.id.replace(/^(category|room)-/, '')}`}
           onClick={() => openBookmark(kind, bookmark)}
         >
-          <span className="li-bookmark-art"><img src={bookmarkAssetUrl(bookmark.icon)} alt="" aria-hidden="true" onError={event => { event.currentTarget.hidden = true }} /><span aria-hidden="true">{iconLabel(bookmark.icon).slice(0, 1)}</span></span>
+          <span className="li-bookmark-art"><img src={bookmarkAssetUrl(bookmark.icon, compact)} alt="" aria-hidden="true" onError={event => { event.currentTarget.hidden = true }} /><span aria-hidden="true">{iconLabel(bookmark.icon).slice(0, 1)}</span></span>
           <span className="li-bookmark-copy"><strong>{bookmark.name}</strong><small>{count} {count === 1 ? 'item' : 'items'}</small></span>
         </button>
         <button type="button" className={`li-bookmark-pin ${bookmark.pinned ? 'is-pinned' : ''}`} aria-label={`${bookmark.pinned ? 'Unpin' : 'Pin'} ${bookmark.name}`} title={`${bookmark.pinned ? 'Unpin' : 'Pin'} favorite`} onClick={() => toggleBookmarkPin(kind, bookmark.id)}>{bookmark.pinned ? '★' : '☆'}</button>
@@ -1108,8 +1113,10 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
       {storageStatus === 'ready' && <>
         {!practice && view === 'cards' && <section className="li-shortcut-home" aria-labelledby="li-shortcut-home-title">
           <div className="li-shortcut-home-heading"><div><h2 id="li-shortcut-home-title">Start with a category or room</h2><p>Choose a shelf to see its live stock sheet.</p></div><button type="button" className="li-button li-button-subtle" onClick={() => { setSelectedBookmark(null); setView('sheet'); setFilter('all') }}>See all stock</button></div>
-          <div className="li-bookmark-section"><h3>Categories</h3><div className="li-bookmark-grid">{renderBookmarks('category', snapshot.categories, false)}</div></div>
-          <div className="li-bookmark-section"><h3>Rooms</h3><div className="li-bookmark-grid li-room-bookmark-grid">{renderBookmarks('room', snapshot.rooms, false)}</div></div>
+          <label className="li-search"><input type="search" aria-label="Find a category or room" placeholder="Find a category or room" value={shortcutQuery} onChange={event => setShortcutQuery(event.currentTarget.value)} /></label>
+          {homeCategories.length > 0 && <div className="li-bookmark-section"><h3>Categories</h3><div className="li-bookmark-grid">{renderBookmarks('category', homeCategories, false)}</div></div>}
+          {homeRooms.length > 0 && <div className="li-bookmark-section"><h3>Rooms</h3><div className="li-bookmark-grid li-room-bookmark-grid">{renderBookmarks('room', homeRooms, false)}</div></div>}
+          {!homeCategories.length && !homeRooms.length && <p role="status">No matching categories or rooms.</p>}
         </section>}
         {!practice && view === 'sheet' && <section className="li-shortcut-working" aria-label="Inventory shortcuts">
           <div className="li-shortcut-working-heading"><strong>Jump to</strong><div><button type="button" className="li-text-button" onClick={openInventoryHome}>Inventory home</button><button type="button" className="li-text-button" onClick={openManageShortcuts}>Manage shortcuts</button></div></div>

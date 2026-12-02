@@ -78,3 +78,19 @@ test('Notebook restores a saved destination when its records arrive, unless the 
   await expect(page.getByRole('searchbox')).toHaveValue('attachments')
   await expect(page.getByTestId('workspace-home').getByRole('button')).toHaveCount(1)
 })
+
+test('both built-in homes find their labelled objects using a keyboard search', async ({ page }) => {
+  for (const [tool, label, query, target] of [
+    ['Gel Labeler', 'Find a task', 'pointers', 'Band pointers'],
+    ['Lab Inventory', 'Find a category or room', 'surgery', 'Open Surgery room stock sheet'],
+  ]) {
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Open ' + tool, exact: true }).click()
+    const field = page.getByRole('searchbox', { name: label })
+    await field.fill(query)
+    await field.press('Tab')
+    await expect(page.getByRole('button', { name: new RegExp(target) })).toBeFocused()
+    await field.fill('absent object')
+    await expect(page.getByText(/^No matching (tasks|categories or rooms)\./)).toBeVisible()
+  }
+})

@@ -148,6 +148,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
   const [busy, setBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [displayScale, setDisplayScale] = useState(0)
+  const [taskSearch, setTaskSearch] = useState('')
   const [viewMode, setViewMode] = useState<'home' | 'work'>('home')
   const [draftInfo, setDraftInfo] = useState<LocalDraftInfo | null>(null)
   const [draftSaveState, setDraftSaveState] = useState<DraftSaveState>(practice ? 'idle' : 'checking')
@@ -159,7 +160,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
   const imageInputRef = useRef<HTMLInputElement>(null)
   const projectInputRef = useRef<HTMLInputElement>(null)
   const dirtyRef = useRef(false)
-  const skipDraftAutosaveRef = useRef(false)
+  const skipDraftAutosaveRef = useRef<{ source: GelSourceImage; annotations: GelAnnotation[] } | null>(null)
   const pendingAnnotationFocusRef = useRef<string | null>(null)
   const practiceMilestonesRef = useRef(new Set<number>())
   const lastPracticeStepRef = useRef(-1)
@@ -206,7 +207,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
         setDraftSaveState('idle')
         return
       }
-      skipDraftAutosaveRef.current = true
+      skipDraftAutosaveRef.current = { source: saved.project.source, annotations: saved.project.annotations }
       setSource(saved.project.source)
       setViewMode('work')
       setAnnotations(saved.project.annotations)
@@ -230,10 +231,12 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
 
   useEffect(() => {
     if (practice || !source) return
-    if (skipDraftAutosaveRef.current) {
-      skipDraftAutosaveRef.current = false
+    const restored = skipDraftAutosaveRef.current
+    if (restored?.source === source && restored.annotations === annotations) {
+      skipDraftAutosaveRef.current = null
       return
     }
+    skipDraftAutosaveRef.current = null
     setDraftSaveState('saving')
     const timer = window.setTimeout(() => {
       void saveGelDraft(source, annotations).then(() => {
@@ -342,7 +345,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
         setNotice({ kind: 'info', message: 'There is no saved local Gel Labeler draft on this device.' })
         return
       }
-      skipDraftAutosaveRef.current = true
+      skipDraftAutosaveRef.current = { source: saved.project.source, annotations: saved.project.annotations }
       setSource(saved.project.source)
       setViewMode('work')
       setAnnotations(saved.project.annotations)
@@ -760,6 +763,14 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
     else addAnnotation('band')
   }
 
+  const homeTasks = [
+    { art: 'imager', title: 'Choose image', detail: 'Import a local gel or blot', glyph: '◉', open: () => imageInputRef.current?.click(), disabled: busy || draftSaveState === 'checking' },
+    { art: 'lane-ruler', title: 'Lane headers', detail: source ? 'Place a lane label' : 'Choose an image first', glyph: '↕', open: requestLaneFromHome, disabled: busy },
+    { art: 'pointer', title: 'Band pointers', detail: source ? 'Add or move a band pointer' : 'Choose an image first', glyph: '↗', open: requestPointerFromHome, disabled: busy },
+    { art: 'folder', title: 'Open project', detail: 'Continue an editable copy', glyph: '▱', open: () => projectInputRef.current?.click(), disabled: busy || draftSaveState === 'checking' },
+  ]
+  const visibleTasks = homeTasks.filter(task => (task.title + ' ' + task.detail).toLocaleLowerCase().includes(taskSearch.trim().toLocaleLowerCase()))
+
   return (
     <main className="gel-labeler" aria-busy={busy}>
       <header className="gel-header">
@@ -838,7 +849,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
         <button type="button" className="gel-quick-tool" onClick={() => projectInputRef.current?.click()} disabled={busy}>
           <span className="gel-quick-tool-icon">{illustrationAvailable ? <img src={getWorkspaceArt('folder', true)} alt="" onError={() => setIllustrationAvailable(false)} /> : '▱'}</span><span>Open project</span>
         </button>
-        <button type="button" className="gel-quick-tool" data-testid="gel-home-shortcut" onClick={() => setViewMode('home')} disabled={busy}>
+        <button type="button" className="gel-quick-tool" data-testid="gel-home-shortcut" onClick={() => { setTaskSearch(''); setViewMode('home') }} disabled={busy}>
           <span className="gel-quick-tool-icon">{illustrationAvailable ? <img src={getWorkspaceArt('imager', true)} alt="" onError={() => setIllustrationAvailable(false)} /> : '⌂'}</span><span>Tool home</span>
         </button>
         {onStartPractice && <button type="button" className="gel-quick-practice" onClick={onStartPractice} disabled={busy}>Try practice lesson</button>}
@@ -850,20 +861,14 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
             <p className="gel-eyebrow">GEL WORKSPACE</p>
             <h2 id="gel-empty-title">Keep the band visible. Place the label beside it.</h2>
             <p>Start with a local gel or blot image. Add lane headers, size labels and source pointers, then save an editable copy.</p>
+            <label className="gel-task-search">Find a task<input type="search" placeholder="Search Gel Labeler" value={taskSearch} onChange={event => setTaskSearch(event.currentTarget.value)} /></label>
             <div className="gel-home-objects" aria-label="Gel Labeler tools">
-              <button className="gel-home-object gel-home-object-primary" type="button" onClick={() => imageInputRef.current?.click()} disabled={busy || draftSaveState === 'checking'}>
-                <span className="gel-home-object-art">{illustrationAvailable ? <img src={getWorkspaceArt('imager')} alt="" onError={() => setIllustrationAvailable(false)} /> : '◉'}</span><strong>Choose image</strong><small>Import a local gel or blot</small>
-              </button>
-              <button className="gel-home-object" type="button" onClick={requestLaneFromHome} disabled={busy}>
-                <span className="gel-home-object-art">{illustrationAvailable ? <img src={getWorkspaceArt('lane-ruler')} alt="" onError={() => setIllustrationAvailable(false)} /> : '↕'}</span><strong>Lane headers</strong><small>{source ? 'Place a lane label' : 'Choose an image first'}</small>
-              </button>
-              <button className="gel-home-object" type="button" onClick={requestPointerFromHome} disabled={busy}>
-                <span className="gel-home-object-art">{illustrationAvailable ? <img src={getWorkspaceArt('pointer')} alt="" onError={() => setIllustrationAvailable(false)} /> : '↗'}</span><strong>Band pointers</strong><small>{source ? bandCount ? 'Add or move a band pointer' : 'Add a band label and pointer' : 'Choose an image first'}</small>
-              </button>
-              <button className="gel-home-object" type="button" onClick={() => projectInputRef.current?.click()} disabled={busy || draftSaveState === 'checking'}>
-                <span className="gel-home-object-art">{illustrationAvailable ? <img src={getWorkspaceArt('folder')} alt="" onError={() => setIllustrationAvailable(false)} /> : '▱'}</span><strong>Open project</strong><small>Continue an editable copy</small>
-              </button>
+              {visibleTasks.map(task => <button key={task.art} className={task.art === 'imager' ? 'gel-home-object gel-home-object-primary' : 'gel-home-object'} type="button" onClick={task.open} disabled={task.disabled}>
+                <span className="gel-home-object-art" aria-hidden="true">{illustrationAvailable ? <img src={getWorkspaceArt(task.art)} alt="" onError={() => setIllustrationAvailable(false)} /> : task.glyph}</span>
+                <strong>{task.title}</strong><small>{task.detail}</small>
+              </button>)}
             </div>
+            {!visibleTasks.length && <p role="status">No matching tasks. Try another word.</p>}
             {onStartPractice && <button className="gel-button gel-button-link gel-home-practice" type="button" data-practice-anchor="gel-start-practice" onClick={onStartPractice}>Try practice lesson</button>}
             {source && <article className="gel-resume-card" aria-label="Current Gel Labeler work">
               <span className="gel-resume-icon" aria-hidden="true">↻</span>
