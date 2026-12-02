@@ -1144,3 +1144,7 @@
   .li-bookmark-open:hover,
   .li-bookmark-open:active { transform: none; }
 }
+
+.li-saved-names summary { width: fit-content; cursor: pointer; color: #355f4b; font-size: 13px; font-weight: 500; }
+.li-saved-names > div { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.li-saved-names button { padding: 5px 9px; background: #f1f6ef; border: 1px solid #c2d0c2; border-radius: 6px; color: #2b4939; cursor: pointer; }

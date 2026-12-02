@@ -19,6 +19,7 @@ import {
 } from './model'
 import type { InventoryBookmark, InventoryItem, InventorySnapshot, EventAction } from './model'
 import { createInventoryWorkbook } from './spreadsheet'
+import { InventoryGroupField } from './InventoryGroupField'
 
 const EXPIRING_DAYS = 30
 const VIEW_STORAGE_KEY = 'easylab.next.lab-inventory-view.v1'
@@ -1145,8 +1146,8 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
                 <thead><tr><th scope="col">Item</th><th scope="col">Category</th><th scope="col">Room</th><th scope="col">Storage location</th><th scope="col">Lot</th><th scope="col">In stock</th><th scope="col">Unit</th><th scope="col">Reorder at</th><th scope="col">Expiry</th><th scope="col">Supplier</th><th scope="col">SDS</th><th scope="col">Actions</th></tr></thead>
                 <tbody>{visibleItems.map(item => <tr key={item.id} data-testid="inventory-sheet-row" data-item-id={item.id}>
                   <td><InlineCell value={item.name} label={`Item name for ${item.name}`} field="name" onCommit={value => commitInlineField(item, 'name', value)} /></td>
-                  <td><InlineCell value={item.category} label={`Category for ${item.name}`} field="category" listId="li-categories" onCommit={value => commitInlineField(item, 'category', value)} /></td>
-                  <td><InlineCell value={item.room} label={`Room for ${item.name}`} field="room" listId="li-rooms" onCommit={value => commitInlineField(item, 'room', value)} /></td>
+                  <td><InlineCell value={item.category} label={`Category for ${item.name}`} field="category" onCommit={value => commitInlineField(item, 'category', value)} /></td>
+                  <td><InlineCell value={item.room} label={`Room for ${item.name}`} field="room" onCommit={value => commitInlineField(item, 'room', value)} /></td>
                   <td><InlineCell value={item.location} label={`Storage location for ${item.name}`} field="location" onCommit={value => commitInlineField(item, 'location', value)} /></td>
                   <td><InlineCell value={item.lot} label={`Lot for ${item.name}`} field="lot" onCommit={value => commitInlineField(item, 'lot', value)} /></td>
                   <td><output className="li-stock-readonly" aria-label={`In stock for ${item.name}`} aria-readonly="true">{formatQuantity(item.amount)}</output></td>
@@ -1214,8 +1215,8 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
           <div className="li-dialog-heading"><div><p className="li-eyebrow">INVENTORY ITEM</p><h2 id="li-dialog-title">{dialog.item ? 'Edit item' : 'Add item'}</h2></div><button className="li-icon-button" type="button" aria-label="Close" onClick={() => setDialog(null)}>×</button></div>
           <div className="li-form-grid">
             <Field label="Item name" required><input autoFocus required data-testid="inventory-name" value={draft.name} onChange={event => updateDraft('name', event.currentTarget.value)} maxLength={120} placeholder="e.g. PBS, 1×" /></Field>
-            <Field label="Category" required><input required list="li-categories" value={draft.category} onChange={event => updateDraft('category', event.currentTarget.value)} maxLength={60} placeholder="e.g. Chemicals" /><datalist id="li-categories">{snapshot.categories.map(category => <option key={category.id} value={category.name} />)}</datalist></Field>
-            <Field label="Room" required><input required list="li-rooms" value={draft.room} onChange={event => updateDraft('room', event.currentTarget.value)} maxLength={120} placeholder="e.g. Surgery room" /><datalist id="li-rooms">{snapshot.rooms.map(room => <option key={room.id} value={room.name} />)}</datalist></Field>
+            <InventoryGroupField label="Category" value={draft.category} options={snapshot.categories} onChange={value => updateDraft('category', value)} />
+            <InventoryGroupField label="Room" value={draft.room} options={snapshot.rooms} onChange={value => updateDraft('room', value)} />
             <Field label="Storage location" required><input required value={draft.location} onChange={event => updateDraft('location', event.currentTarget.value)} maxLength={120} placeholder="e.g. Fridge 2 · Shelf B" /></Field>
             <Field label="Lot or reference"><input value={draft.lot} onChange={event => updateDraft('lot', event.currentTarget.value)} maxLength={120} placeholder="Optional" /></Field>
             <Field label="Catalog number"><input value={draft.catalogNumber} onChange={event => updateDraft('catalogNumber', event.currentTarget.value)} maxLength={120} placeholder="Optional" /></Field>
@@ -1292,7 +1293,6 @@ type InlineCellProps = {
   label: string
   field: InlineField
   inputType?: 'text' | 'number' | 'date'
-  listId?: string
   onCommit: (value: string) => void
 }
 
@@ -1300,7 +1300,7 @@ function InlineCell(props: InlineCellProps) {
   return <InlineCellInput key={`${props.field}:${props.value}`} {...props} />
 }
 
-function InlineCellInput({ value, label, field, inputType = 'text', listId, onCommit }: InlineCellProps) {
+function InlineCellInput({ value, label, field, inputType = 'text', onCommit }: InlineCellProps) {
   const [draft, setDraft] = useState(value)
   const cancelOnBlurRef = useRef(false)
 
@@ -1310,7 +1310,6 @@ function InlineCellInput({ value, label, field, inputType = 'text', listId, onCo
     min={inputType === 'number' ? '0' : undefined}
     step={inputType === 'number' ? 'any' : undefined}
     maxLength={inputType === 'text' ? 120 : undefined}
-    list={listId}
     aria-label={label}
     title="Press Enter or Tab to save this cell"
     value={draft}
