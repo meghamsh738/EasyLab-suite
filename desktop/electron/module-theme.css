@@ -69,3 +69,433 @@ html:is([data-easylab-module="elisa-analysis"], [data-easylab-module="qpcr-plann
     scroll-behavior: auto !important;
   }
 }
+
+/* The embedded workspaces share a calm lab palette while keeping each
+   module's existing layout, charts, plates, and state colours intact. */
+html[data-easylab-module] {
+  --suite-ink: #142e2c;
+  --suite-muted: #60716c;
+  --suite-paper: #fafaf6;
+  --suite-surface: #ffffff;
+  --suite-soft: #edf4ee;
+  --suite-line: #d7e1d8;
+  --suite-green: #076453;
+  --suite-green-hover: #034e42;
+  --suite-lime: #bbef95;
+  --suite-focus: #398d7a;
+  --text: var(--suite-ink);
+  --ink: var(--suite-ink);
+  --muted: var(--suite-muted);
+  --bg: var(--suite-paper);
+  --panel: var(--suite-surface);
+  --surface: var(--suite-surface);
+  --surface-2: var(--suite-soft);
+  --border: var(--suite-line);
+  --accent: var(--suite-green);
+  --accent-strong: var(--suite-green-hover);
+  --tool-accent: var(--suite-green);
+  --tool-accent-strong: var(--suite-green-hover);
+  --tool-accent-soft: #e8f4eb;
+  --tool-accent-border: #b6d2c2;
+  color: var(--suite-ink);
+  color-scheme: light;
+  font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+}
+
+html[data-easylab-module] body {
+  color: var(--suite-ink) !important;
+  background: var(--suite-paper) !important;
+  -webkit-font-smoothing: antialiased;
+}
+
+html[data-easylab-module] :is(.app-bg, .page, .next-app) {
+  color: var(--suite-ink) !important;
+  background: var(--suite-paper) !important;
+}
+
+/* Remove the old decorative rail so the real module controls get the space. */
+html[data-easylab-module] :is(.app-bg, .page)::before,
+html[data-easylab-module] :is(.app-bg, .page)::after {
+  content: none !important;
+  display: none !important;
+}
+html[data-easylab-module] :is(.app-bg, .page) {
+  padding-left: 0 !important;
+}
+
+html[data-easylab-module] :is(h1, .page-header h1, .tool-heading, .panel-title) {
+  color: var(--suite-ink);
+  font-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+}
+html[data-easylab-module] :is(h2, h3, h4, .section-title, .card-title) {
+  color: var(--suite-ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+}
+html[data-easylab-module] :is(p, .muted, .helper, .caption, .tiny, .fine-print) {
+  color: var(--suite-muted);
+}
+
+html[data-easylab-module] :is(.panel, .card, .editor-panel, .today-card, .meta-card,
+  .results-panel, .results-card, .module-section, .template-card, .plate-preview-card,
+  .entry-context-panel, .tabs-view-panel, .action-card) {
+  border-color: var(--suite-line);
+  border-radius: 12px;
+  background-color: var(--suite-surface);
+  box-shadow: 0 1px 2px #153d3308, 0 8px 22px #153d3308;
+}
+
+html[data-easylab-module] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+  select, textarea, .field input, .field select, .tag-filter-trigger) {
+  color: var(--suite-ink);
+  background-color: #fff;
+  border-color: #cbd9cf;
+  border-radius: 8px;
+}
+html[data-easylab-module] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+  select, textarea):focus-visible {
+  border-color: var(--suite-focus);
+  outline: 3px solid #398d7a35;
+  outline-offset: 1px;
+}
+html[data-easylab-module] :is(button, .button, .btn, .ghost, .secondary,
+  .tab-button, .file-button, .download-button) {
+  border-radius: 8px;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease,
+    box-shadow 150ms ease, transform 150ms ease;
+}
+html[data-easylab-module] :is(button, .button, .btn, .ghost, .secondary,
+  .tab-button, .file-button):focus-visible {
+  outline: 3px solid #398d7a55;
+  outline-offset: 2px;
+}
+html[data-easylab-module] :is(button, .button, .btn, .file-button):active:not(:disabled) {
+  transform: translateY(1px);
+}
+html[data-easylab-module] :is(button.primary, button.accent, .primary, .accent,
+  button[kind="primary"]) {
+  color: #fff !important;
+  background: var(--suite-green) !important;
+  border-color: var(--suite-green) !important;
+  box-shadow: 0 2px 6px #07645324;
+}
+html[data-easylab-module] :is(button.primary, button.accent, .primary, .accent,
+  button[kind="primary"]):hover:not(:disabled) {
+  color: #fff !important;
+  background: var(--suite-green-hover) !important;
+  border-color: var(--suite-green-hover) !important;
+}
+html[data-easylab-module] :is(.active, [aria-current="step"], [aria-selected="true"],
+  [aria-pressed="true"], [role="tab"][aria-selected="true"]) {
+  border-color: #92bca5;
+}
+
+/* Tables read like editable lab sheets; numerical meaning and chart colours stay local. */
+html[data-easylab-module] :is(table, [role="table"]) {
+  border-color: var(--suite-line);
+}
+html[data-easylab-module] :is(table thead, [role="rowgroup"]:first-child) {
+  background: #edf4ee;
+  color: #38564b;
+}
+html[data-easylab-module] :is(table th, table td) {
+  border-color: var(--suite-line);
+}
+html[data-easylab-module] table tbody tr:nth-child(even) {
+  background-color: #f7f9f5;
+}
+html[data-easylab-module] table tbody tr:hover {
+  background-color: #edf4ee;
+}
+
+/* Lab Notebook keeps its dense navigation clear and its editor paper-like. */
+html[data-easylab-module="labnotebook"] .lab-notebook-app {
+  --tool-accent: #076453;
+  --tool-accent-strong: #034e42;
+  --tool-accent-soft: #e8f4eb;
+  --tool-accent-border: #b6d2c2;
+}
+html[data-easylab-module="labnotebook"] :is(.sidebar, .sidebar.panel) {
+  background: #f2f5ef !important;
+  border-color: var(--suite-line);
+}
+html[data-easylab-module="labnotebook"] :is(.editor, .editor-workspace,
+  .editor-main-stack, .entry-context-panel) {
+  background: #fff !important;
+}
+html[data-easylab-module="labnotebook"] :is(.editor-header, .editor-toolbar,
+  .sidebar-header, .sidebar-footer) {
+  background-color: #f4f7f2;
+  border-color: var(--suite-line);
+}
+html[data-easylab-module="labnotebook"] :is(.entry-browser-item.active, .entry-item.active,
+  .sidebar-search-reference[aria-current="page"]) {
+  color: var(--suite-ink);
+  background: #e4efe5;
+  border-color: #bdd3c2;
+}
+html[data-easylab-module="labnotebook"] .editor-actions :is(.accent, [data-testid="entry-save"]) {
+  color: #fff;
+  background: var(--suite-green);
+}
+
+/* cDNA recipes and component forms use the same legible paper-and-ink system. */
+html[data-easylab-module="cdna"] .next-app {
+  --tool-accent: var(--suite-green);
+  --tool-accent-strong: var(--suite-green-hover);
+  --tool-accent-soft: #e8f4eb;
+  --tool-accent-border: #b6d2c2;
+  background: var(--suite-paper) !important;
+}
+html[data-easylab-module="cdna"] .page-header h1 {
+  color: var(--suite-ink);
+  font-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+}
+html[data-easylab-module="cdna"] .workflow-nav > .brand,
+html[data-easylab-module="elisa-analysis"] .workflow-nav > .brand {
+  display: none !important;
+}
+html[data-easylab-module="cdna"] .workflow-nav {
+  color: #f6f7ed !important;
+}
+html[data-easylab-module="cdna"] .workflow-nav > p,
+html[data-easylab-module="cdna"] .workflow-nav .nav-note,
+html[data-easylab-module="cdna"] .workflow-nav .workflow-progress p,
+html[data-easylab-module="cdna"] .workflow-nav details,
+html[data-easylab-module="cdna"] .workflow-nav details p {
+  color: #d3e4db !important;
+}
+html[data-easylab-module="cdna"] .workflow-nav .eyebrow {
+  color: #b6d5d3 !important;
+}
+html[data-easylab-module="cdna"] .workflow-nav nav button {
+  color: #f6f7ed !important;
+  border-color: transparent;
+}
+html[data-easylab-module="cdna"] .workflow-nav nav button[aria-current="step"] {
+  color: var(--suite-ink) !important;
+  background: var(--suite-lime) !important;
+  box-shadow: inset 3px 0 var(--suite-green);
+}
+html[data-easylab-module="cdna"] .workflow-nav .workflow-progress-track {
+  background: #52736a;
+}
+html[data-easylab-module="cdna"] .workflow-nav .workflow-progress-track span {
+  background: var(--suite-lime);
+}
+html[data-easylab-module="cdna"] .workflow-nav > .actions button:disabled {
+  color: #c2d6cd !important;
+  opacity: 1;
+}
+html[data-easylab-module="cdna"] .next-app main > :is(section, .grid-2 > section) {
+  background: #fff;
+  border-color: var(--suite-line);
+}
+html[data-easylab-module="cdna"] .workflow-nav nav button[aria-current="step"] {
+  color: var(--suite-ink);
+  background: var(--suite-lime);
+  box-shadow: inset 3px 0 #076453;
+}
+html[data-easylab-module="cdna"] .workflow-progress-track span {
+  background: var(--suite-lime);
+}
+
+/* qPCR Planner makes the sample input and live plate the visual centre. */
+html[data-easylab-module="qpcr-planner"] :is(.card[data-testid="samples-card"],
+  .card[data-testid="genes-card"]) {
+  color: var(--suite-ink) !important;
+  background: #f1f5ee !important;
+  border-color: #d7e1d8 !important;
+  box-shadow: 0 1px 2px #153d3308, 0 8px 22px #153d3308 !important;
+}
+html[data-easylab-module="qpcr-planner"] :is(.card[data-testid="samples-card"],
+  .card[data-testid="genes-card"]) :is(h2, h3, label, p, span, .muted, .section-title,
+  .field-label, .toggle-label) {
+  color: var(--suite-ink);
+}
+html[data-easylab-module="qpcr-planner"] :is(.app-bg > header.panel, .hero) {
+  color: var(--suite-ink) !important;
+  background: #fff !important;
+  border-color: var(--suite-line) !important;
+  box-shadow: 0 1px 2px #153d3308, 0 8px 22px #153d3308 !important;
+}
+html[data-easylab-module="qpcr-planner"] :is(.app-bg > header.panel, .hero)
+  :is(h1, h2, p, .muted, .eyebrow, .pill, .ghost) {
+  color: var(--suite-ink) !important;
+}
+html[data-easylab-module="qpcr-planner"] :is(.sidebar.panel .sidebar-tabs, .sidebar.panel .sidebar-tabs .tab-button) {
+  background: #f0f4ee !important;
+  color: #38564b !important;
+  border-color: var(--suite-line) !important;
+}
+html[data-easylab-module="qpcr-planner"] .sidebar.panel .sidebar-tabs .tab-button.active {
+  color: #fff !important;
+  background: var(--suite-green) !important;
+}
+
+/* ELISA's five-stage navigator stays dark while its assay setup stays open. */
+html[data-easylab-module="elisa-analysis"] .workflow-nav {
+  background: linear-gradient(180deg, #103d3b, #0b3431) !important;
+}
+html[data-easylab-module="elisa-analysis"] .workflow-nav button[aria-current="step"] {
+  color: #12392f;
+  background: var(--suite-lime);
+  border-color: var(--suite-lime);
+}
+html[data-easylab-module="elisa-analysis"] :is(.page-header h1, main h1) {
+  font-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  color: var(--suite-ink);
+}
+html[data-easylab-module="elisa-analysis"] .step-progress-track span {
+  background: var(--suite-green);
+}
+html[data-easylab-module="elisa-analysis"] :is(.experiment-bar, .step-heading) {
+  border-color: var(--suite-line);
+}
+
+/* The qPCR Analysis sequence uses Streamlit panels and tables. */
+html[data-easylab-module="qpcr-analysis"] {
+  --qpcr-accent: #076453;
+  --qpcr-accent-soft: #e8f4eb;
+  --qpcr-accent-border: #b6d2c2;
+}
+html[data-easylab-module="qpcr-analysis"] [data-testid="stAppViewContainer"] {
+  color: var(--suite-ink);
+  background: var(--suite-paper);
+}
+html[data-easylab-module="qpcr-analysis"] [data-testid="stSidebar"] {
+  background: #f0f4ee;
+  border-right: 1px solid var(--suite-line);
+}
+html[data-easylab-module="qpcr-analysis"] [data-testid="stSidebar"] :is(p, label, span, h1, h2, h3) {
+  color: var(--suite-ink);
+}
+html[data-easylab-module="qpcr-analysis"] [data-testid="stHeader"] {
+  background: var(--suite-paper);
+}
+html[data-easylab-module="qpcr-analysis"] [data-testid="stMainBlockContainer"] {
+  color: var(--suite-ink);
+}
+html[data-easylab-module="qpcr-analysis"] :is([data-testid="stVerticalBlockBorderWrapper"], .st-key-upload,
+  .st-key-paste, .st-key-map, .st-key-methods) {
+  border-color: var(--suite-line);
+  border-radius: 12px;
+}
+html[data-easylab-module="qpcr-analysis"] .stButton > button[kind="primary"],
+html[data-easylab-module="qpcr-analysis"] .stDownloadButton > button[kind="primary"] {
+  color: #fff;
+  background: var(--suite-green);
+  border-color: var(--suite-green);
+}
+html[data-easylab-module="qpcr-analysis"] .stProgress > div > div > div > div {
+  background: var(--suite-green);
+}
+
+/* Animal assignment, breeding candidates and maze review keep live results calm. */
+html[data-easylab-module] :is(.animal-pairing-app, .breeding-app, .ymaze-app) {
+  --tool-accent: var(--suite-green);
+  --tool-accent-strong: var(--suite-green-hover);
+  --tool-accent-soft: #e8f4eb;
+  --tool-accent-border: #b6d2c2;
+  background: var(--suite-paper) !important;
+}
+html[data-easylab-module] :is(.animal-pairing-app, .breeding-app, .ymaze-app) > header.panel {
+  background: #fff !important;
+  color: var(--suite-ink) !important;
+  border-color: var(--suite-line) !important;
+  box-shadow: 0 1px 2px #153d3308, 0 8px 22px #153d3308 !important;
+}
+html[data-easylab-module] :is(.animal-pairing-app, .breeding-app, .ymaze-app) > header.panel
+  :is(h1, h2, h3, p, .muted, .eyebrow, .pill, .status-chip) {
+  color: var(--suite-ink);
+}
+html[data-easylab-module] :is(.animal-pairing-app, .breeding-app, .ymaze-app) .sidebar.panel {
+  color: #f6f7ed !important;
+  background: linear-gradient(180deg, #103d3b, #0d3432) !important;
+  border-color: #254c46 !important;
+  box-shadow: 0 5px 16px #103d3b18 !important;
+}
+html[data-easylab-module] :is(.animal-pairing-app, .breeding-app, .ymaze-app)
+  .sidebar.panel :is(h2, h3, h4, p, label, .muted, .tiny, .section-title) {
+  color: #f6f7ed !important;
+}
+html[data-easylab-module] :is(.animal-pairing-app, .breeding-app, .ymaze-app)
+  .sidebar.panel :is(.muted, .tiny, .helper, small) {
+  color: #c6dbd0 !important;
+}
+html[data-easylab-module] :is(.animal-pairing-app, .breeding-app, .ymaze-app)
+  .sidebar.panel :is(.kicker, .eyebrow, .field > .eyebrow) {
+  color: #c6dbd0 !important;
+}
+html[data-easylab-module] :is(.animal-pairing-app, .breeding-app, .ymaze-app)
+  .sidebar.panel .field.checkbox-field > span {
+  color: #f6f7ed !important;
+}
+html[data-easylab-module] :is(.animal-pairing-app, .breeding-app, .ymaze-app)
+  .sidebar.panel :is(input, select, textarea) {
+  color: #142e2c !important;
+  background: #fff !important;
+  border-color: #92afa2 !important;
+}
+html[data-easylab-module] :is(.animal-pairing-app, .breeding-app, .ymaze-app)
+  .sidebar.panel :is(.pill.soft, .pill.ghost-pill, label.pill) {
+  color: var(--suite-ink) !important;
+  background: #e8f4eb !important;
+  border-color: #92bca5 !important;
+}
+html[data-easylab-module] :is(.animal-pairing-app, .breeding-app, .ymaze-app)
+  .sidebar.panel label.ghost {
+  color: var(--suite-ink) !important;
+  background: #e8f4eb !important;
+  border-color: #92bca5 !important;
+}
+html[data-easylab-module] :is(.animal-pairing-app, .breeding-app, .ymaze-app)
+  .sidebar.panel :is(button, .ghost, .tab-button):not(.primary):not(.accent):not(.active) {
+  color: var(--suite-ink) !important;
+  background: #f7faf6 !important;
+  border-color: #8eaa9b !important;
+}
+html[data-easylab-module] :is(.animal-pairing-app, .breeding-app, .ymaze-app)
+  .sidebar.panel :is(button.primary, button.accent, .tab-button.active, .primary, .accent) {
+  color: #fff !important;
+  background: var(--suite-green) !important;
+  border-color: var(--suite-green) !important;
+}
+html[data-easylab-module] :is(.animal-pairing-app, .breeding-app, .ymaze-app)
+  :is(.editor, .editor-panel, .editor-surface) {
+  background-color: #fff;
+  border-color: var(--suite-line);
+}
+html[data-easylab-module] :is(.animal-pairing-app, .breeding-app, .ymaze-app)
+  :is(.editor-header, .editor-toolbar) {
+  color: var(--suite-ink);
+  background: #edf4ee;
+  border-color: var(--suite-line);
+}
+html[data-easylab-module] :is(.animal-pairing-app, .breeding-app, .ymaze-app)
+  :is(.editor-tabs .tab-button, .sidebar-tabs .tab-button) {
+  color: #38564b;
+}
+html[data-easylab-module] :is(.animal-pairing-app, .breeding-app, .ymaze-app)
+  :is(.editor-tabs .tab-button.active, .sidebar-tabs .tab-button.active) {
+  color: #fff;
+  background: var(--suite-green);
+  border-color: var(--suite-green);
+}
+
+@media (max-width: 720px) {
+  html[data-easylab-module="qpcr-analysis"] [data-testid="stMainBlockContainer"] {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+  html[data-easylab-module="elisa-analysis"] .next-app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html[data-easylab-module="elisa-analysis"] .workflow-nav {
+    position: relative;
+    width: auto;
+    height: auto;
+    min-height: 0;
+  }
+}
