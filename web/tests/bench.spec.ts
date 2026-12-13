@@ -25,3 +25,21 @@ test('each illustrated tool has its own clickable space, including after a filte
   await page.getByRole('searchbox').fill('dilution')
   await checkInstruments(1)
 })
+
+test('instrument feedback settles and reduced motion includes individual band and well details', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/')
+  const instrument = page.getByTestId('bench-tool-cdna')
+  await instrument.hover()
+  await expect(instrument.locator('img')).not.toHaveCSS('animation-name', 'none')
+  await expect.poll(() => instrument.evaluate(button =>
+    button.getAnimations({ subtree: true }).filter(animation => animation.playState === 'running').length)).toBe(0)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  for (const id of ['gel-labeler', 'qpcr-planner']) {
+    const button = page.getByTestId('bench-tool-' + id)
+    await button.hover()
+    await expect(button.locator('img')).toHaveCSS('animation-name', 'none')
+    await expect(button.locator('i').first()).toHaveCSS('animation-name', 'none')
+  }
+})

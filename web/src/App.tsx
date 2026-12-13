@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
+import flaskMark from './assets/ui/easylab-flask.svg'
 import labNotebookIcon from './assets/module-icons/labnotebook.svg'
 import labNotebookBenchIcon from './assets/module-icons/bench/labnotebook.svg'
 import cdnaIcon from './assets/module-icons/cdna.svg'
@@ -76,15 +77,10 @@ type ModuleDefinition<Id extends ToolId = ModuleId> = {
   tags: string[]
 }
 
-function getBenchPosition(index: number, visibleToolCount: number): { left: string; top: string } {
-  const row = Math.floor(index / 5)
-  const column = index % 5
-  const rowToolCount = row === 0 ? Math.min(visibleToolCount, 5) : visibleToolCount - 5
-  const centeredColumn = column + (5 - rowToolCount) / 2
-  return {
-    left: `${2 + centeredColumn * 20}%`,
-    top: row === 0 ? '15%' : '49%',
-  }
+const SHORT_NAMES: Record<ToolId, string> = {
+  labnotebook: 'Notebook', cdna: 'cDNA', 'qpcr-planner': 'qPCR Planner',
+  'qpcr-analysis': 'qPCR Analysis', 'elisa-analysis': 'ELISA', 'animal-pairing': 'Pairing',
+  breeding: 'Breeding', ymaze: 'Y-Maze', 'gel-labeler': 'Gel Labeler', 'lab-inventory': 'Inventory',
 }
 
 const getElectronAPI = (): ElectronAPI | null => {
@@ -233,7 +229,7 @@ const isBuiltInPracticeId = (value: string | null): value is BuiltInPracticeId =
 const isToolId = (value: string | null): value is ToolId => value !== null && TOOL_LIBRARY.some(tool => tool.id === value)
 
 const GROUPS: Array<'All' | ModuleGroup> = ['All', 'Notebook', 'Planning', 'Analysis', 'Colony', 'Behaviour', 'Supplies']
-const SUMMARIES: Record<ToolId, string> = {
+const TASK_KEYWORDS: Record<ToolId, string> = {
   labnotebook: 'Write dated experiment notes, attach files, and review captured lab messages.',
   cdna: 'Calculate RNA input, dilution volumes, reaction mixes, and pipetting instructions for cDNA prep.',
   'qpcr-planner': 'Place samples and controls on 96- or 384-well plates, then review mixes and handoff labels.',
@@ -244,6 +240,18 @@ const SUMMARIES: Record<ToolId, string> = {
   ymaze: 'Create a balanced Y-maze schedule and review each animal’s assigned arms.',
   'gel-labeler': 'Open a gel or blot image, place lane and band labels, then save an editable project or PNG.',
   'lab-inventory': 'Find reagents and supplies by name, lot, and location; track low stock and expiry dates.',
+}
+const SUMMARIES: Record<ToolId, string> = {
+  labnotebook: 'Write notes, attach files and find past entries.',
+  cdna: 'Plan reactions and check RNA input volumes.',
+  'qpcr-planner': 'Arrange samples and controls on a plate.',
+  'qpcr-analysis': 'Review Ct values and compare groups.',
+  'elisa-analysis': 'Check curves and sample concentrations.',
+  'animal-pairing': 'Balance groups using your matching rules.',
+  breeding: 'Check parentage and compare eligible pairs.',
+  ymaze: 'Assign arms and review the test schedule.',
+  'gel-labeler': 'Label lanes and bands on a gel or blot.',
+  'lab-inventory': 'Find supplies, check expiry and update stock.',
 }
 const PRACTICE_LESSON_LABELS: Record<ToolId, string> = {
   labnotebook: 'Create and revisit a lab note',
@@ -430,12 +438,12 @@ function SuiteLauncher() {
   const filteredModules = useMemo(() => {
     const term = query.trim().toLowerCase()
     return TOOL_LIBRARY.filter(module => (activeGroup === 'All' || module.group === activeGroup) &&
-      [module.name, module.group, module.summary, SUMMARIES[module.id], module.workflow, module.inputs, module.outputs, ...module.tags].join(' ').toLowerCase().includes(term))
+      [module.name, module.group, module.summary, TASK_KEYWORDS[module.id], SUMMARIES[module.id], module.workflow, module.inputs, module.outputs, ...module.tags].join(' ').toLowerCase().includes(term))
   }, [activeGroup, query])
 
   const filteredPracticeLessons = useMemo(() => {
     const term = query.trim().toLowerCase()
-    return TOOL_LIBRARY.filter(module => [module.name, module.group, PRACTICE_LESSON_LABELS[module.id], PRACTICE_LESSON_SUMMARIES[module.id], SUMMARIES[module.id], ...module.tags]
+    return TOOL_LIBRARY.filter(module => [module.name, module.group, PRACTICE_LESSON_LABELS[module.id], PRACTICE_LESSON_SUMMARIES[module.id], TASK_KEYWORDS[module.id], SUMMARIES[module.id], ...module.tags]
       .join(' ').toLowerCase().includes(term))
   }, [query])
 
@@ -553,34 +561,53 @@ function SuiteLauncher() {
   return (
     <div className="suite" data-testid="suite-root">
       <a className="skip-link" href="#tool-library">Skip to tools</a>
-      <aside className="suite-rail" aria-label="Suite navigation">
-        <div className="brand-lockup"><span className="suite-mark" aria-hidden="true">EL</span><h1>Easylab Suite Next</h1></div>
-        <p className="nav-label">Browse</p>
-        <nav className="rail-nav" aria-label="Tool categories">
-          {GROUPS.map(group => (
-            <button key={group} type="button" aria-pressed={activeGroup === group}
-              onClick={() => {
-                if (practicePickerOpen) wasPracticePickerOpen.current = false
-                setPracticePickerOpen(false)
-                setView(view => ({ ...view, activeGroup: group }))
-              }}>
-              <span>{group === 'All' ? 'All tools' : group}</span>
-              <span className="nav-count">{group === 'All' ? TOOL_LIBRARY.length : TOOL_LIBRARY.filter(module => module.group === group).length}</span>
-            </button>
-          ))}
-        </nav>
-        <footer className="rail-signature" data-testid="suite-signature">
-          <p className="build-label">{electron ? (suiteInfo ? `Version ${suiteInfo.version}` : 'Desktop app') : 'Web preview'}</p>
-          <span>Made by Meghamsh Teja Konda</span>
-          <a href="mailto:meghamshteja555@gmail.com">Contact</a>
-        </footer>
-      </aside>
+      <header className="suite-top">
+        <div className="suite-width">
+          <div className="brand-lockup">
+            <img src={flaskMark} alt="" width="34" height="34" />
+            <h1>EasyLab<span> Next</span></h1>
+          </div>
+          {!practicePickerOpen && <button ref={practicePickerTriggerRef} type="button" className="practice-picker-trigger"
+            onClick={openPracticePicker}>Practice lessons</button>}
+        </div>
+      </header>
+      {!practicePickerOpen && filteredModules.length > 0 && (
+        <section className="bench-workspace" aria-label="Lab bench">
+          <div className="bench-deck" data-testid="tool-bench">
+            <div className="bench-grid" role="group" aria-label="Tools on the lab bench" aria-busy={Boolean(launchingModule || startingPractice)}>
+              {filteredModules.map(module => (
+                <button className="bench-tool" key={module.id} type="button"
+                  data-testid={'bench-tool-' + module.id} data-tool-id={module.id}
+                  style={{ '--tool-accent': module.accent } as React.CSSProperties}
+                  aria-label={'Open ' + module.name + ' from the lab bench'}
+                  onMouseEnter={() => handlePrewarm(module.id)} onFocus={() => handlePrewarm(module.id)}
+                  onClick={() => void openTool(module.id)} disabled={Boolean(launchingModule || startingPractice)}>
+                  <span className="bench-object">
+                    <img className="bench-illustration" src={module.benchIcon} alt="" width="112" height="112" />
+                    {module.id === 'labnotebook' && <span className="bench-motion bench-motion--page" aria-hidden="true" />}
+                    {module.id === 'qpcr-planner' && <span className="bench-motion bench-motion--wells" aria-hidden="true">
+                      {Array.from({ length: 12 }, (_, well) => <i key={well} />)}
+                    </span>}
+                    {module.id === 'gel-labeler' && <span className="bench-motion bench-motion--bands" aria-hidden="true">
+                      <i /><i /><i />
+                    </span>}
+                    {module.id === 'qpcr-analysis' && <span className="bench-motion bench-motion--screen" aria-hidden="true" />}
+                    {module.id === 'elisa-analysis' && <span className="bench-motion bench-motion--reader" aria-hidden="true" />}
+                    {module.id === 'animal-pairing' && <span className="bench-motion bench-motion--mouse" aria-hidden="true" />}
+                    {module.id === 'breeding' && <span className="bench-motion bench-motion--pedigree" aria-hidden="true" />}
+                    {module.id === 'ymaze' && <span className="bench-motion bench-motion--maze" aria-hidden="true" />}
+                    {module.id === 'cdna' && <span className="bench-motion bench-motion--tube" aria-hidden="true" />}
+                    {module.id === 'lab-inventory' && <span className="bench-motion bench-motion--inventory" aria-hidden="true" />}
+                  </span>
+                  <span className="bench-tool-name">{SHORT_NAMES[module.id]}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       <main className="suite-workspace" id="tool-library" tabIndex={-1}>
-        <header className="suite-header">
-          <h2>Your lab workspace</h2>
-          <p>Choose a tool for your next task.</p>
-        </header>
         {showFirstUseInvite && <section className="first-use-invite" data-testid="first-use-practice-invite" aria-labelledby="first-use-invite-title">
           <div><h2 id="first-use-invite-title">Practise with a sample or start your own work</h2><p>Try the example materials in a separate practice workspace.</p></div>
           <div className="first-use-invite-actions">
@@ -588,13 +615,27 @@ function SuiteLauncher() {
             <button type="button" className="first-use-work" onClick={dismissFirstUseInvite}>Start my work</button>
           </div>
         </section>}
-        <div className="search-row" role="search">
-          <label htmlFor="module-search" className="sr-only">Search tools and tasks</label>
-          <input id="module-search" ref={searchRef} type="search" value={query} autoComplete="off"
-            placeholder="Search by task, tool, or workflow" onChange={event => setView(view => ({ ...view, query: event.target.value }))} />
-          {query ? <button className="clear-search" aria-label="Clear search" onClick={() => { setView(view => ({ ...view, query: '' })); searchRef.current?.focus() }}>Clear</button>
-            : <kbd aria-hidden="true">⌘ / Ctrl K</kbd>}
+        <div className="suite-header">
+          {practicePickerOpen ? <h2 id="practice-picker-title">Choose a practice lesson</h2> : <h2>Your lab workspace</h2>}
+          <div className="search-row" role="search">
+            <label htmlFor="module-search" className="sr-only">Search tools and tasks</label>
+            <input id="module-search" ref={searchRef} type="search" value={query} autoComplete="off"
+              placeholder="Find a tool or task" onChange={event => setView(view => ({ ...view, query: event.target.value }))} />
+            {query ? <button className="clear-search" aria-label="Clear search" onClick={() => { setView(view => ({ ...view, query: '' })); searchRef.current?.focus() }}>Clear</button>
+              : <kbd aria-hidden="true">⌘ K</kbd>}
+          </div>
         </div>
+        {!practicePickerOpen && (
+          <nav className="rail-nav" aria-label="Tool categories">
+            {GROUPS.map(group => (
+              <button key={group} type="button" aria-pressed={activeGroup === group}
+                onClick={() => setView(view => ({ ...view, activeGroup: group }))}>
+                <span>{group === 'All' ? 'All tools' : group}</span>
+                <span className="nav-count">{group === 'All' ? TOOL_LIBRARY.length : TOOL_LIBRARY.filter(module => module.group === group).length}</span>
+              </button>
+            ))}
+          </nav>
+        )}
 
         {errorMessage && <div className="suite-banner error" role="alert" data-testid="suite-error">
           <div><strong>{failedPractice ? 'Practice could not open' : failedModule ? 'Tool could not open' : 'Suite information unavailable'}</strong><p>{errorMessage}</p></div>
@@ -605,13 +646,13 @@ function SuiteLauncher() {
 
         {practicePickerOpen ? <section className="practice-picker" id="practice-picker" data-testid="practice-picker" aria-labelledby="practice-picker-title" aria-busy={Boolean(startingPractice)}>
           <div className="practice-picker-heading">
-            <div><p className="practice-picker-kicker">FICTIONAL EXAMPLES</p><h2 id="practice-picker-title">Choose a practice lesson</h2><p>Each lesson uses sample information kept separate from your normal workspace.</p><p className="practice-picker-count" role="status">{filteredPracticeLessons.length} of {TOOL_LIBRARY.length} lessons</p></div>
+            <div><p>Practise with fictional examples in a separate workspace. Your own files stay untouched.</p><p className="practice-picker-count" role="status">{filteredPracticeLessons.length} of {TOOL_LIBRARY.length} lessons</p></div>
             <button type="button" className="practice-picker-close" onClick={() => setPracticePickerOpen(false)}>Close</button>
           </div>
           <div className="practice-picker-list">
             {filteredPracticeLessons.map(module => (
               <article className="practice-picker-row" key={module.id} data-testid={`practice-lesson-${module.id}`}>
-                <img src={module.icon} alt="" width="38" height="38" />
+                <img src={module.benchIcon} alt="" width="38" height="38" />
                 <div className="practice-picker-copy"><p>{module.name} · {module.group}</p><h3>{PRACTICE_LESSON_LABELS[module.id]}</h3><span>{PRACTICE_LESSON_SUMMARIES[module.id]}</span></div>
                 {completedLessons.has(module.id) && <span className="practice-complete-badge">Practice complete</span>}
                 <button type="button" className="practice-picker-start" data-testid={`practice-lesson-start-${module.id}`}
@@ -626,81 +667,41 @@ function SuiteLauncher() {
               <button type="button" className="practice-picker-close" onClick={() => { setView(view => ({ ...view, query: '' })); searchRef.current?.focus() }}>Clear search</button>
             </div>}
           </div>
-        </section> : <>
-          <div className="launcher-layout">
-            <section className="bench-workspace" aria-labelledby="bench-title">
-              <header className="bench-heading">
-                <div><h2 id="bench-title">{query.trim() ? 'Search results' : activeGroup === 'All' ? 'The bench' : activeGroup}</h2>
-                  <p>{query.trim() ? filteredModules.length + (filteredModules.length === 1 ? ' tool for “' : ' tools for “') + query.trim() + '”' : ''}</p></div>
-                <button ref={practicePickerTriggerRef} type="button" className="practice-picker-trigger" onClick={openPracticePicker}>Practice lessons</button>
-              </header>
-              <div className="bench-deck" data-testid="tool-bench">
-                <div className="bench-grid" role="group" aria-label="Tools on the lab bench" aria-busy={Boolean(launchingModule || startingPractice)}>
-                  {filteredModules.map((module, index) => (
-                    <button className="bench-tool" key={module.id} type="button"
-                      data-testid={'bench-tool-' + module.id} data-tool-id={module.id}
-                      style={{ '--tool-accent': module.accent, ...getBenchPosition(index, filteredModules.length) } as React.CSSProperties}
-                      aria-label={'Open ' + module.name + ' from the lab bench'}
-                      onMouseEnter={() => handlePrewarm(module.id)} onFocus={() => handlePrewarm(module.id)}
-                      onClick={() => void openTool(module.id)} disabled={Boolean(launchingModule || startingPractice)}>
-                      <span className="bench-object">
-                        <img className="bench-illustration" src={module.benchIcon} alt="" width="112" height="112" />
-                        {module.id === 'labnotebook' && <span className="bench-motion bench-motion--page" aria-hidden="true" />}
-                        {module.id === 'qpcr-planner' && <span className="bench-motion bench-motion--wells" aria-hidden="true">
-                          {Array.from({ length: 12 }, (_, well) => <i key={well} />)}
-                        </span>}
-                        {module.id === 'gel-labeler' && <span className="bench-motion bench-motion--bands" aria-hidden="true">
-                          <i /><i /><i />
-                        </span>}
-                        {module.id === 'qpcr-analysis' && <span className="bench-motion bench-motion--screen" aria-hidden="true" />}
-                        {module.id === 'elisa-analysis' && <span className="bench-motion bench-motion--reader" aria-hidden="true" />}
-                        {module.id === 'animal-pairing' && <span className="bench-motion bench-motion--mouse" aria-hidden="true" />}
-                        {module.id === 'breeding' && <span className="bench-motion bench-motion--pedigree" aria-hidden="true" />}
-                        {module.id === 'ymaze' && <span className="bench-motion bench-motion--maze" aria-hidden="true" />}
-                        {module.id === 'cdna' && <span className="bench-motion bench-motion--tube" aria-hidden="true" />}
-                        {module.id === 'lab-inventory' && <span className="bench-motion bench-motion--inventory" aria-hidden="true" />}
-                      </span>
-                      <span className="bench-tool-name">{module.name}</span>
-                    </button>
-                  ))}
+        </section> : <section className="tool-list" aria-label="Suite tools" aria-busy={Boolean(launchingModule || startingPractice)}>
+          <p role="status" className="sr-only">{filteredModules.length} tools</p>
+          <div className="module-library">
+            {filteredModules.map(module => (
+              <article className="module-row" key={module.id} data-testid={'module-card-' + module.id}
+                style={{ '--tool-accent': module.accent } as React.CSSProperties}>
+                <img className="module-icon" src={module.benchIcon} alt="" width="40" height="40" />
+                <div className="module-row-copy"><h3>{module.name}</h3><p className="module-summary">{SUMMARIES[module.id]}</p>
+                  {completedLessons.has(module.id) && <span className="practice-complete-badge">Practice complete</span>}
                 </div>
-              </div>
-            </section>
-            <section className="tool-list" aria-label="Suite tools" aria-busy={Boolean(launchingModule || startingPractice)}>
-              <div className="tool-list-heading">
-                <h2>Tool list</h2>
-                <p role="status">{filteredModules.length}{query.trim() ? ' matching' : ' tools'}</p>
-              </div>
-              <div className="module-library">
-                {filteredModules.map(module => (
-                  <article className="module-row" key={module.id} data-testid={'module-card-' + module.id}
-                    style={{ '--tool-accent': module.accent } as React.CSSProperties}>
-                    <img className="module-icon" src={module.icon} alt="" width="40" height="40" />
-                    <div className="module-row-copy"><h3>{module.name}</h3><p className="module-summary">{SUMMARIES[module.id]}</p>
-                      {completedLessons.has(module.id) && <span className="practice-complete-badge">Practice complete</span>}
-                    </div>
-                    <div className="module-actions">
-                      <button className="primary" data-testid={'module-launch-' + module.id} aria-label={'Open ' + module.name}
-                        onMouseEnter={() => handlePrewarm(module.id)} onFocus={() => handlePrewarm(module.id)}
-                        onClick={() => void openTool(module.id)} disabled={Boolean(launchingModule || startingPractice)}>
-                        {launchingModule === module.id ? 'Opening…' : 'Open'}
-                      </button>
-                      <button className="practice-picker-button" data-testid={'module-practice-' + module.id} aria-label={'Practice: ' + PRACTICE_LESSON_LABELS[module.id]}
-                        onClick={() => void handleStartPractice(module.id)} disabled={Boolean(launchingModule || startingPractice)}>
-                        {startingPractice === module.id ? 'Opening…' : 'Practice'}
-                      </button>
-                    </div>
-                  </article>
-                ))}
-                {filteredModules.length === 0 && <div className="empty" data-testid="suite-empty">
-                  <h3>No matching tools</h3><p>Try a tool name, a workflow, or another category.</p>
-                  <button className="primary" onClick={resetView}>Show all tools</button>
-                </div>}
-              </div>
-            </section>
+                <div className="module-actions">
+                  <button className="primary" data-testid={'module-launch-' + module.id} aria-label={'Open ' + module.name}
+                    onMouseEnter={() => handlePrewarm(module.id)} onFocus={() => handlePrewarm(module.id)}
+                    onClick={() => void openTool(module.id)} disabled={Boolean(launchingModule || startingPractice)}>
+                    {launchingModule === module.id ? 'Opening…' : 'Open'}
+                  </button>
+                  <button className="practice-picker-button" data-testid={'module-practice-' + module.id} aria-label={'Practice: ' + PRACTICE_LESSON_LABELS[module.id]}
+                    onClick={() => void handleStartPractice(module.id)} disabled={Boolean(launchingModule || startingPractice)}>
+                    {startingPractice === module.id ? 'Opening…' : 'Practice'}
+                  </button>
+                </div>
+              </article>
+            ))}
+            {filteredModules.length === 0 && <div className="empty" data-testid="suite-empty">
+              <h3>No matching tools</h3><p>Try a tool name, a workflow, or another category.</p>
+              <button className="primary" onClick={resetView}>Show all tools</button>
+            </div>}
           </div>
-        </>}
+        </section>}
       </main>
+      <footer className="rail-signature" data-testid="suite-signature">
+        <p className="build-label">{electron ? (suiteInfo ? `Version ${suiteInfo.version}` : 'Desktop app') : 'Web preview'}</p>
+        <span>Made by Meghamsh Teja Konda</span>
+        <a href="mailto:meghamshteja555@gmail.com">Contact</a>
+      </footer>
       {activeNotice && <DesktopNotice module={activeNotice} purpose={noticePurpose} returnFocusTo={noticeReturnFocus.current} onClose={() => setWebNotice(null)} />}
     </div>
   )

@@ -1,16 +1,30 @@
 <?xml version="1.0" ?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" aria-hidden="true">
-  <ellipse cx="64" cy="102" rx="43" ry="10" fill="#3f301e" opacity=".17"/>
-  <path d="m20 60 49-24 53 24-50 25z" fill="#73828a"/>
-  <path d="m20 60 52 25v21L20 80z" fill="#435963"/>
-  <path d="m72 85 50-25v21l-50 25z" fill="#33474e"/>
-  <path d="m34 58 31-15 37 17-32 16z" fill="#e5e4da"/>
-  <path d="m39 57 25-12 29 13-25 13z" fill="#b7c8c3"/>
-  <path d="m45 55 17-8 20 9-18 9z" fill="#263b43"/>
-  <path d="m48 55 14-6 12 5-13 7z" fill="#a2c3af"/>
-  <path d="m44 76 37-18 18 9-39 20z" fill="#f5f3e6" stroke="#788b82" stroke-width="2"/>
-  <path d="m44 76 38 11v11L44 87z" fill="#c0c6b5"/>
-  <path d="m82 87 17-20v11L82 98z" fill="#939d8b"/>
-  <path d="m49 75 7-3 4 2-7 4zm12-5 7-3 4 2-7 4zm12-5 7-3 4 2-7 4zm-11 14 7-3 4 2-7 4zm12-5 7-3 4 2-7 4z" fill="#c69a61"/>
-  <circle cx="107" cy="64" r="2.5" fill="#72c49d"/>
+  <defs>
+    <linearGradient id="elisa-body" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff5df"/><stop offset=".55" stop-color="#d2e0d1"/><stop offset="1" stop-color="#91afa1"/></linearGradient>
+    <linearGradient id="elisa-side" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#6e9187"/><stop offset="1" stop-color="#3b625d"/></linearGradient>
+    <linearGradient id="elisa-well" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f8e8bf"/><stop offset="1" stop-color="#db8e50"/></linearGradient>
+  </defs>
+  <ellipse cx="65" cy="109" rx="53" ry="7" fill="#062522" opacity=".4"/>
+  <path d="M18 59 64 37 111 56 65 81Z" fill="#78998e" stroke="#34564f" stroke-width="2"/>
+  <path d="M18 59 65 81V104L18 82Z" fill="url(#elisa-body)" stroke="#34564f" stroke-width="1.8"/>
+  <path d="M65 81 111 56V79L65 104Z" fill="url(#elisa-side)" stroke="#34564f" stroke-width="1.8"/>
+  <path d="M26 57 65 39 103 55 65 75Z" fill="#dfe9d8" stroke="#5c7d72" stroke-width="1.3"/>
+  <path d="M32 57 64 42 96 55 64 71Z" fill="#416d68" stroke="#315850" stroke-width="1.3"/>
+  <path d="M36 56 64 44 92 55 64 67Z" fill="#152f30" stroke="#8db7a5" stroke-width="1.2"/>
+  <path d="M42 54 64 45 85 54 64 63Z" fill="#89c8ae" opacity=".54"/>
+  <path d="M48 53 64 47 80 53 64 59Z" fill="url(#elisa-well)" stroke="#e6bc7e" stroke-width=".9"/>
+  <g stroke="#9ebcae" stroke-width=".8">
+    <circle cx="52" cy="54" r="1.2" fill="#ff9a61"/><circle cx="58" cy="51" r="1.2" fill="#67d5b8"/><circle cx="64" cy="49" r="1.2" fill="#f5c070"/><circle cx="70" cy="51" r="1.2" fill="#83d7ca"/><circle cx="76" cy="54" r="1.2" fill="#f08e58"/>
+    <circle cx="58" cy="57" r="1.1" fill="#ee9b5b"/><circle cx="64" cy="55" r="1.1" fill="#87dbc1"/><circle cx="70" cy="57" r="1.1" fill="#f4bd6f"/>
+  </g>
+  <path d="M25 67 65 86 107 63" fill="none" stroke="#eff4df" stroke-width="1.4" opacity=".8"/>
+  <path d="M27 70 65 88 106 66" fill="none" stroke="#698c7e" stroke-width="1" opacity=".75"/>
+  <path d="M29 83 54 94 54 98 29 87Z" fill="#315956" stroke="#294c49" stroke-width="1"/>
+  <path d="M33 84 49 91" stroke="#a0d4c0" stroke-width="1.2"/>
+  <circle cx="57" cy="92" r="1.7" fill="#f6a65e"/>
+  <path d="M73 87 101 72" stroke="#a9c7b6" stroke-width="1"/>
+  <path d="M78 77 83 75" stroke="#fff7e2" stroke-width="2" opacity=".9"/>
+  <circle cx="94" cy="68" r="1.8" fill="#8fe3be"/>
+  <path d="M22 59 65 80 111 56" stroke="#f3f5e1" stroke-width="1.9" opacity=".85"/>
 </svg>

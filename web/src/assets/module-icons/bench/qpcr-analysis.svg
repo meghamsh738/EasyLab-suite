@@ -1,9 +1,26 @@
 <?xml version="1.0" ?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" aria-hidden="true">
-  <ellipse cx="63" cy="100" rx="36" ry="10" fill="#302447" opacity=".15"/>
-  <path d="m30 35 43-13 31 14v54l-41 13-33-13z" fill="#554670"/>
-  <path d="m38 39 35-10 26 10v38L65 88 38 77z" fill="#dce7e5"/>
-  <path d="m43 44 29-9 22 9v27L65 81 43 72z" fill="#f7f8f3"/>
-  <path d="M47 68h11l5-3 5-8 5-5 5-5 5-2" fill="none" stroke="#7553a3" stroke-width="3" stroke-linecap="round"/>
-  <path d="M47 47v22m0 0h36m-45 12 27 11 33-12v8L63 100z" stroke="#9aaca8" stroke-width="1.5"/>
+  <defs>
+    <linearGradient id="ana-case" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e6ead9"/><stop offset=".5" stop-color="#a5c3b0"/><stop offset="1" stop-color="#5a8177"/></linearGradient>
+    <linearGradient id="ana-side" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#658a80"/><stop offset="1" stop-color="#315b57"/></linearGradient>
+    <linearGradient id="ana-screen" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#264949"/><stop offset="1" stop-color="#102e31"/></linearGradient>
+  </defs>
+  <ellipse cx="65" cy="109" rx="51" ry="7" fill="#062522" opacity=".4"/>
+  <path d="M19 58 64 37 111 56 66 81Z" fill="#8eaa9b" stroke="#34564e" stroke-width="2"/>
+  <path d="M19 58 66 81V103L19 81Z" fill="url(#ana-case)" stroke="#34564e" stroke-width="1.8"/>
+  <path d="M66 81 111 56V78L66 103Z" fill="url(#ana-side)" stroke="#34564e" stroke-width="1.8"/>
+  <path d="M27 52 63 34 101 50 65 69Z" fill="#dfe9d7" stroke="#47695f" stroke-width="1.5"/>
+  <path d="M34 51 64 37 94 50 64 64Z" fill="#193739" stroke="#4f766d" stroke-width="1.4"/>
+  <path d="M39 50 64 39 88 50 64 61Z" fill="url(#ana-screen)" stroke="#9ed1b6" stroke-width="1.1"/>
+  <path d="M45 55V44M45 55 83 55" stroke="#92b9a2" stroke-width=".9" opacity=".8"/>
+  <path d="M48 53 56 52 61 49 66 44 71 43 77 42 84 40" fill="none" stroke="#ffab61" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M48 51 56 50 61 48 67 46 73 45 81 44" fill="none" stroke="#74d2b2" stroke-width="1.2" stroke-linecap="round" opacity=".9"/>
+  <circle cx="56" cy="52" r="1.5" fill="#ffd083"/><circle cx="66" cy="44" r="1.5" fill="#fff0c8"/><circle cx="78" cy="42" r="1.5" fill="#fd9061"/>
+  <path d="M25 68 64 87 107 64M27 75 65 94 107 72" fill="none" stroke="#e7efdc" stroke-width="1.2" opacity=".78"/>
+  <path d="M33 82 53 91V98L33 89Z" fill="#3d6861" stroke="#2c514c" stroke-width="1"/>
+  <path d="M37 84 48 89" stroke="#a4d8c2" stroke-width="1.2"/>
+  <circle cx="58" cy="92" r="2" fill="#ff9455" stroke="#7e4f3c" stroke-width=".7"/>
+  <circle cx="65" cy="95" r="1.5" fill="#8fe0bb"/>
+  <path d="M96 62 103 58V67L96 71Z" fill="#f3a35e" stroke="#86553b" stroke-width="1"/>
+  <path d="M28 57 64 75 108 52" stroke="#f7f5e3" stroke-width="1.9" opacity=".83"/>
 </svg>

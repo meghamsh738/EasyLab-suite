@@ -1,10 +1,25 @@
 <?xml version="1.0" ?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" aria-hidden="true">
-  <ellipse cx="64" cy="101" rx="39" ry="10" fill="#373521" opacity=".16"/>
-  <path d="m23 54 42-21 43 21-44 23z" fill="#e7e4ce"/>
-  <path d="m23 54 41 23v22L23 78z" fill="#a3a88d"/>
-  <path d="m64 77 44-23v24l-44 21z" fill="#687b63"/>
-  <path d="M64 90V75L49 60m15 15 17-10m-17 10L49 88m15-13 17 14m-17-14V57" fill="none" stroke="#fffbed" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M64 90V75L49 60m15 15 17-10m-17 10L49 88" fill="none" stroke="#48674e" stroke-width="2"/>
-  <circle cx="64" cy="74" r="5" fill="#d69a5e" stroke="#fff5dd" stroke-width="2"/>
+  <defs>
+    <linearGradient id="maze-top" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#d7f0dc"/><stop offset=".55" stop-color="#8fcebd"/><stop offset="1" stop-color="#4f9b91"/></linearGradient>
+    <linearGradient id="maze-side" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#408077"/><stop offset="1" stop-color="#285b57"/></linearGradient>
+    <linearGradient id="maze-wall" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff5df"/><stop offset="1" stop-color="#c3d6c5"/></linearGradient>
+  </defs>
+  <ellipse cx="64" cy="109" rx="50" ry="7" fill="#062522" opacity=".4"/>
+  <path d="M14 59 63 34 115 56 65 83Z" fill="url(#maze-top)" stroke="#244f49" stroke-width="2"/>
+  <path d="M14 59 65 83V103L14 78Z" fill="#5a9a89" stroke="#244f49" stroke-width="1.8"/>
+  <path d="M65 83 115 56V77L65 103Z" fill="url(#maze-side)" stroke="#244f49" stroke-width="1.8"/>
+  <path d="M64 91V70L47 53M64 70 84 53" fill="none" stroke="#254e49" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M64 89V70L47 53M64 70 84 53" fill="none" stroke="url(#maze-wall)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M64 88V71L48 54M64 71 82 54" fill="none" stroke="#5d8a78" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M20 59 64 80 109 56" fill="none" stroke="#eaffdc" stroke-width="1.5" opacity=".9"/>
+  <path d="M20 64 64 85 109 61" fill="none" stroke="#337267" stroke-width="1.1" opacity=".65"/>
+  <path d="M59 70Q61 64 67 64Q72 65 73 70Q71 74 66 75L61 73Z" fill="#c69a68" stroke="#71563f" stroke-width="1.2"/>
+  <circle cx="62" cy="66" r="2.1" fill="#e7b5a2" stroke="#765b4a" stroke-width=".8"/>
+  <circle cx="69" cy="65" r="1.9" fill="#e7b5a2" stroke="#765b4a" stroke-width=".8"/>
+  <circle cx="70" cy="69" r=".8" fill="#274944"/>
+  <path d="M71 72Q76 74 77 71" fill="none" stroke="#efd6b0" stroke-width=".9"/>
+  <circle cx="64" cy="71" r="2.4" fill="#f6a552" stroke="#fff3d4" stroke-width="1.1"/>
+  <path d="M16 59 65 83 115 57" fill="none" stroke="#f5f4dd" stroke-width="2.2" opacity=".75"/>
+  <path d="M23 77 64 97M106 78 66 98" stroke="#8bd0b6" stroke-width="1" opacity=".55"/>
 </svg>
