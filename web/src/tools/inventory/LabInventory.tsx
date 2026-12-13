@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import './LabInventory.css'
+import { ItemIllustration, ShortcutIllustration } from './StockIllustrations'
 import inventoryIcon from '../../assets/module-icons/inventory.svg'
+import easyLabFlask from '../../assets/ui/easylab-flask.svg'
 import {
   BACKUP_FORMAT,
   BACKUP_VERSION,
@@ -246,6 +248,41 @@ function formatQuantity(value: number): string {
   return new Intl.NumberFormat(undefined, { maximumSignificantDigits: 12 }).format(value)
 }
 
+function formatInventoryDate(value: string): string {
+  if (!isValidIsoDate(value)) return value
+  return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(`${value}T12:00:00`))
+}
+
+function formatMovementDate(value: string): string {
+  const date = new Date(value)
+  return Number.isFinite(date.getTime())
+    ? new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(date)
+    : ''
+}
+
+function stepAmount(value: string, direction: -1 | 1): string {
+  const current = Number(value)
+  return String(Number(Math.max(0, (Number.isFinite(current) ? current : 0) + direction).toPrecision(10)))
+}
+
+function canApplyInline(item: InventoryItem, action: 'received' | 'used', rawAmount: string): boolean {
+  const amount = Number(rawAmount)
+  if (!rawAmount.trim() || !Number.isFinite(amount) || amount <= 0) return false
+  if (action === 'used' && amount > item.amount) return false
+  const after = action === 'received' ? item.amount + amount : item.amount - amount
+  return Number.isFinite(after) && after >= 0
+}
+
+function inlinePreviewMessage(item: InventoryItem, action: 'received' | 'used', rawAmount: string, error: string): ReactNode {
+  if (error) return error
+  const amount = Number(rawAmount)
+  if (!rawAmount.trim() || !Number.isFinite(amount) || amount <= 0) return 'Enter an amount above zero.'
+  if (action === 'used' && amount > item.amount) return `Only ${formatQuantity(item.amount)} ${item.unit} is in stock.`
+  const after = Number((action === 'received' ? item.amount + amount : item.amount - amount).toPrecision(12))
+  if (!Number.isFinite(after) || after < 0) return 'That change would create an invalid stock amount.'
+  return <>{action === 'received' ? 'After receipt' : 'After use'} <strong>{formatQuantity(after)} {item.unit}</strong>{after <= item.reorderPoint ? <span> · Low stock</span> : null}</>
+}
+
 function sortedBookmarks(bookmarks: InventoryBookmark[]): InventoryBookmark[] {
   return [...bookmarks].sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.name.localeCompare(b.name))
 }
@@ -277,10 +314,6 @@ function mergeBookmarks(current: InventoryBookmark[], imported: InventoryBookmar
 
 function iconLabel(icon: string): string {
   return icon.split('-').map(part => `${part.slice(0, 1).toLocaleUpperCase()}${part.slice(1)}`).join(' ')
-}
-
-function bookmarkAssetUrl(icon: string, compact = false): string {
-  return `${import.meta.env.BASE_URL}workspace-art/${icon}${compact ? '-small' : ''}.svg`
 }
 
 function makePracticeSnapshot(): InventorySnapshot {
@@ -322,6 +355,11 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
   const [query, setQuery] = useState('')
   const [shortcutQuery, setShortcutQuery] = useState('')
   const [filter, setFilter] = useState<FilterKey>('all')
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null)
+  const [inlineAction, setInlineAction] = useState<'received' | 'used'>('used')
+  const [inlineAmount, setInlineAmount] = useState('1')
+  const [inlineError, setInlineError] = useState('')
+  const [inlineSaving, setInlineSaving] = useState(false)
   const [viewPreference] = useState(() => initialInventoryView(practice))
   const [view, setView] = useState<InventoryView>(() => viewPreference.view)
   const [selectedBookmark, setSelectedBookmark] = useState<SelectedBookmark | null>(() => viewPreference.selectedBookmark)
@@ -350,6 +388,7 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
   const failedSaveRef = useRef<FailedSnapshotSave | null>(null)
   const modalRef = useRef<HTMLDialogElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const inlineSavePendingRef = useRef(false)
   const practiceMilestonesRef = useRef(new Set<number>())
   const lastPracticeStepRef = useRef(-1)
 
@@ -618,6 +657,16 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
   }, [filter, query, selectedBookmark, snapshot.categories, snapshot.items, snapshot.rooms])
 
   useEffect(() => {
+    if (!visibleItems.some(item => item.id === selectedItemId)) {
+      const next = visibleItems[0] ?? null
+      setSelectedItemId(next?.id ?? null)
+      setInlineAction(next && next.amount <= 0 ? 'received' : 'used')
+      setInlineAmount('1')
+      setInlineError('')
+    }
+  }, [selectedItemId, visibleItems])
+
+  useEffect(() => {
     if (practice && lastPracticeStepRef.current >= 0 && filter === 'low'
       && visibleItems.some(item => item.id === PRACTICE_PBS_ID)) {
       completePracticeMilestone(1)
@@ -627,6 +676,56 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
   const currentDialogItem = dialog?.type === 'adjust' || dialog?.type === 'archive'
     ? snapshot.items.find(item => item.id === dialog.itemId) ?? null
     : null
+  const selectedItem = visibleItems.find(item => item.id === selectedItemId) ?? null
+
+  function chooseItem(item: InventoryItem): void {
+    setSelectedItemId(item.id)
+    setInlineAction(item.amount <= 0 ? 'received' : 'used')
+    setInlineAmount('1')
+    setInlineError('')
+  }
+
+  async function applyInlineAdjustment(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault()
+    if (inlineSavePendingRef.current || !selectedItem || selectedItem.archived || storageStatus !== 'ready') return
+    const amount = Number(Number(inlineAmount).toPrecision(12))
+    if (inlineAmount.trim() === '' || !Number.isFinite(amount) || amount <= 0) {
+      setInlineError('Enter an amount greater than zero.')
+      return
+    }
+    if (inlineAction === 'used' && amount > selectedItem.amount) {
+      setInlineError(`Only ${formatQuantity(selectedItem.amount)} ${selectedItem.unit} is in stock.`)
+      return
+    }
+    const updatedAmount = inlineAction === 'received' ? selectedItem.amount + amount : selectedItem.amount - amount
+    const resultingAmount = Number(updatedAmount.toPrecision(12))
+    if (!Number.isFinite(resultingAmount) || resultingAmount < 0) {
+      setInlineError('That change would create an invalid stock amount.')
+      return
+    }
+    const now = new Date().toISOString()
+    const updated = { ...selectedItem, amount: resultingAmount, updatedAt: now }
+    const change = makeEvent(updated, inlineAction, resultingAmount,
+      `${inlineAction === 'received' ? '+' : '−'}${formatQuantity(amount)} ${updated.unit} (now ${formatQuantity(resultingAmount)} ${updated.unit})`, now)
+    inlineSavePendingRef.current = true
+    setInlineSaving(true)
+    try {
+      const saved = await persistSnapshot({
+        items: snapshot.items.map(item => item.id === updated.id ? updated : item),
+        history: [change, ...snapshot.history].slice(0, MAX_EVENTS),
+        categories: snapshot.categories,
+        rooms: snapshot.rooms,
+      }, { feedbackItemId: updated.id })
+      if (!saved) return
+      setInlineAmount('1')
+      setInlineError('')
+      if (practice && inlineAction === 'used' && updated.id === PRACTICE_PBS_ID
+        && Math.abs(resultingAmount - selectedItem.reorderPoint) < 1e-9) completePracticeMilestone(0)
+    } finally {
+      inlineSavePendingRef.current = false
+      setInlineSaving(false)
+    }
+  }
 
   function openNewItem(): void {
     setDraft(makeDraft(null))
@@ -1084,7 +1183,7 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
           data-testid={`inventory-bookmark-${kind}-${bookmark.id.replace(/^(category|room)-/, '')}`}
           onClick={() => openBookmark(kind, bookmark)}
         >
-          <span className="li-bookmark-art"><img src={bookmarkAssetUrl(bookmark.icon, compact)} alt="" aria-hidden="true" onError={event => { event.currentTarget.hidden = true }} /><span aria-hidden="true">{iconLabel(bookmark.icon).slice(0, 1)}</span></span>
+          <span className="li-bookmark-art"><ShortcutIllustration icon={bookmark.icon} kind={kind} /></span>
           <span className="li-bookmark-copy"><strong>{bookmark.name}</strong><small>{count} {count === 1 ? 'item' : 'items'}</small></span>
         </button>
         <button type="button" className={`li-bookmark-pin ${bookmark.pinned ? 'is-pinned' : ''}`} aria-label={`${bookmark.pinned ? 'Unpin' : 'Pin'} ${bookmark.name}`} title={`${bookmark.pinned ? 'Unpin' : 'Pin'} favorite`} onClick={() => toggleBookmarkPin(kind, bookmark.id)}>{bookmark.pinned ? '★' : '☆'}</button>
@@ -1102,24 +1201,27 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
 
   return (
     <main className="lab-inventory" data-practice-mode={practice ? 'true' : undefined}>
-      <div className="li-topline">
-        <button type="button" className="li-back" onClick={() => void leaveInventory()} aria-label="Back to tools">
-          <span aria-hidden="true">←</span> Back to tools
-        </button>
-        <span className={`li-local-label ${practice ? 'li-practice-label' : ''}`} role={storageStatus === 'saving' ? 'status' : undefined} aria-live={storageStatus === 'saving' ? 'polite' : undefined}><span className="li-local-dot" />{practice ? 'Practice data · not saved' : storageStatus === 'saving' ? 'Saving changes…' : storageStatus === 'ready' ? 'Saved on this device' : storageStatus === 'loading' ? 'Checking device storage' : storageStatus === 'conflict' ? 'Newer data found' : 'Local data needs attention'}</span>
-      </div>
-
-      {practice && <div className="li-practice-banner" role="status"><strong>Practice mode</strong><span>Fictional sample only. Nothing is read from or saved to your regular inventory.</span></div>}
-
-      <header className="li-header">
-        <div className="li-title-block">
-          <img className="li-tool-icon" src={inventoryIcon} alt="" width="52" height="52" />
-          <div>
-            <h1>Lab Inventory</h1>
-            <p className="li-lede">Find, update, and export your lab stock from one place.</p>
+      <div className="li-chrome">
+        <div className="li-topline">
+          <span className="li-wordmark"><img src={easyLabFlask} alt="" /><span>EasyLab <small>Next</small></span></span>
+          <div className="li-topline-right">
+            <span className={`li-local-label ${practice ? 'li-practice-label' : ''}`} role={storageStatus === 'saving' ? 'status' : undefined} aria-live={storageStatus === 'saving' ? 'polite' : undefined}><span className="li-local-dot" />{practice ? 'Practice data · not saved' : storageStatus === 'saving' ? 'Saving changes…' : storageStatus === 'ready' ? 'Saved on this device' : storageStatus === 'loading' ? 'Checking device storage' : storageStatus === 'conflict' ? 'Newer data found' : 'Local data needs attention'}</span>
+            <button type="button" className="li-back" onClick={() => void leaveInventory()} aria-label="Back to tools">
+              <span aria-hidden="true">←</span> Back to tools
+            </button>
           </div>
         </div>
-        <div className="li-header-actions">
+
+        <header className="li-header">
+          <div className="li-title-block">
+            <img className="li-tool-icon" src={inventoryIcon} alt="" width="52" height="52" />
+            <div>
+              <p className="li-module-kicker">STOCKROOM</p>
+              <h1>Lab Inventory</h1>
+              <p className="li-lede">Find, update, and export your lab stock from one place.</p>
+            </div>
+          </div>
+          <div className="li-header-actions">
           {!practice && <>
             {onStartPractice && <button className="li-button li-button-subtle" type="button" data-practice-anchor="inventory-start-practice" onClick={onStartPractice}>Try practice lesson</button>}
             <input ref={fileInputRef} className="li-hidden-input" type="file" accept="application/json,.json" aria-label="Choose a Lab Inventory backup" onChange={event => void readImportFile(event.currentTarget.files?.[0])} />
@@ -1141,8 +1243,11 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
           <button className="li-button li-button-primary" type="button" onClick={openNewItem} disabled={storageStatus !== 'ready'} data-testid="inventory-add">
             <svg aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M8 3v10M3 8h10" /></svg> Add item
           </button>
-        </div>
-      </header>
+          </div>
+        </header>
+      </div>
+
+      {practice && <div className="li-practice-banner" role="status"><strong>Practice mode</strong><span>Fictional sample only. Nothing is read from or saved to your regular inventory.</span></div>}
 
       {practice && practiceExportNotice && <div className="li-message li-message-neutral" role="status">{practiceExportNotice}</div>}
 
@@ -1165,16 +1270,21 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
 
       {storageStatus === 'ready' && <>
         {!practice && view === 'cards' && <section className="li-shortcut-home" aria-labelledby="li-shortcut-home-title">
-          <div className="li-shortcut-home-heading"><div><h2 id="li-shortcut-home-title">Start with a category or room</h2><p>Choose a shelf to see its live stock sheet.</p></div><button type="button" className="li-button li-button-subtle" onClick={() => { setSelectedBookmark(null); setView('sheet'); setFilter('all') }}>See all stock</button></div>
-          <label className="li-search"><input type="search" aria-label="Find a category or room" placeholder="Find a category or room" value={shortcutQuery} onChange={event => setShortcutQuery(event.currentTarget.value)} /></label>
-          {homeCategories.length > 0 && <div className="li-bookmark-section"><h3>Categories</h3><div className="li-bookmark-grid">{renderBookmarks('category', homeCategories, false)}</div></div>}
-          {homeRooms.length > 0 && <div className="li-bookmark-section"><h3>Rooms</h3><div className="li-bookmark-grid li-room-bookmark-grid">{renderBookmarks('room', homeRooms, false)}</div></div>}
+          <div className="li-shortcut-home-heading"><div><p className="li-eyebrow">YOUR LAB</p><h2 id="li-shortcut-home-title" aria-label="Start with a category or room">Your shelves</h2></div>
+            <label className="li-search li-shelf-search"><span aria-hidden="true">⌕</span><input type="search" aria-label="Find a category or room" placeholder="Find a category or room" value={shortcutQuery} onChange={event => setShortcutQuery(event.currentTarget.value)} /></label>
+          </div>
+          {(homeCategories.length > 0 || homeRooms.length > 0) && <div className="li-shelf-strip" aria-label="Lab categories and rooms">
+            {homeCategories.length > 0 && renderBookmarks('category', homeCategories, false)}
+            {homeCategories.length > 0 && homeRooms.length > 0 && <span className="li-shelf-separator" aria-hidden="true" />}
+            {homeRooms.length > 0 && renderBookmarks('room', homeRooms, false)}
+          </div>}
           {!homeCategories.length && !homeRooms.length && <p role="status">No matching categories or rooms.</p>}
         </section>}
         {!practice && view === 'sheet' && <section className="li-shortcut-working" aria-label="Inventory shortcuts">
           <div className="li-shortcut-working-heading"><strong>Jump to</strong><div><button type="button" className="li-text-button" onClick={openInventoryHome}>Inventory home</button><button type="button" className="li-text-button" onClick={openManageShortcuts}>Manage shortcuts</button></div></div>
           <div className="li-shortcut-scroll">{renderBookmarks('category', snapshot.categories, true)}<span aria-hidden="true" className="li-shortcut-divider" />{renderBookmarks('room', snapshot.rooms, true)}</div>
         </section>}
+        <div className={`li-workspace-grid ${view === 'sheet' ? 'li-workspace-sheet' : ''}`}>
         <section className="li-inventory-panel" aria-labelledby="li-list-title">
           <div className="li-panel-heading">
             <div><p className="li-eyebrow">{view === 'sheet' ? 'WORKING STOCK' : 'INVENTORY'}</p><h2 id="li-list-title">{selectedBookmark ? (selectedBookmark.kind === 'category' ? snapshot.categories : snapshot.rooms).find(value => value.id === selectedBookmark.id)?.name : view === 'sheet' ? 'All stock' : 'Your supplies'}</h2><p>{view === 'sheet' ? 'Search and edit cells with your keyboard. Changes save on this device.' : 'Search by item, lot, room, location, supplier, or note.'}</p></div>
@@ -1219,6 +1329,10 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
             </div>
             <div className="li-list-footer">Showing {visibleItems.length} {visibleItems.length === 1 ? 'item' : 'items'} · Inline edits save when you press Enter, Tab, or leave a cell.</div>
           </> : <div className="li-item-list" aria-live="polite">
+            {visibleItems.length > 0 && <div className="li-columns" aria-hidden="true">
+              <span>Item &amp; lot</span><span>Location</span><span>In stock</span>
+              <span className="li-col-optional">Expiry</span><span className="li-col-optional">Status</span>
+            </div>}
             {visibleItems.length === 0 ? <div className="li-empty">
               <span className="li-empty-icon" aria-hidden="true">▤</span>
               <h3>{query ? 'No matching items' : filter === 'archived' ? 'No archived items' : filter === 'all' ? 'Your inventory starts here' : 'Nothing to review'}</h3>
@@ -1230,6 +1344,8 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
               practice={practice}
               disabled={storageStatus !== 'ready'}
               updated={stockFeedback?.itemId === item.id}
+              selected={selectedItemId === item.id}
+              onSelect={chooseItem}
               onEdit={openEditItem}
               onAdjust={(target, action) => { setAdjustAmount(''); setAdjustError(''); setDialog({ type: 'adjust', itemId: target.id, action }) }}
               onArchive={target => setDialog({ type: 'archive', itemId: target.id })}
@@ -1238,6 +1354,29 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
           </div>}
           {view === 'cards' && snapshot.items.length > 0 && <div className="li-list-footer">Showing {visibleItems.length} of {filter === 'archived' ? snapshot.items.filter(item => item.archived).length : activeItems.length} {filter === 'archived' ? 'archived' : 'active'} items</div>}
         </section>
+
+        {view === 'cards' && selectedItem && <aside className="li-item-inspector" aria-label={`Selected item: ${selectedItem.name}`} data-testid="inventory-item-inspector">
+          <div className="li-inspector-specimen">
+            <div className="li-specimen-art"><ItemIllustration item={selectedItem} /></div>
+            <div className="li-specimen-copy"><span className="li-specimen-lot">{selectedItem.lot ? `LOT ${selectedItem.lot}` : 'ITEM DETAILS'}</span><h2>{selectedItem.name}</h2><p><span aria-hidden="true">⌖</span> {selectedItem.room} · {selectedItem.location}</p></div>
+            <button type="button" className="li-inspector-edit" aria-label={`Edit selected item: ${selectedItem.name}`} title="Edit item" onClick={() => openEditItem(selectedItem)} disabled={storageStatus !== 'ready'}>↗</button>
+          </div>
+          <form className="li-adjust-panel" onSubmit={event => void applyInlineAdjustment(event)}>
+            <div className="li-balance-line"><div><span className="li-adjust-caption">In stock</span><strong className="li-adjust-amount">{formatQuantity(selectedItem.amount)} <small>{selectedItem.unit}</small></strong></div><span className={`li-inspector-status ${selectedItem.archived ? 'is-archived' : isExpired(selectedItem) ? 'is-alert' : isLow(selectedItem) || isExpiring(selectedItem) ? 'is-warn' : 'is-good'}`}>{selectedItem.archived ? 'Archived' : isExpired(selectedItem) ? 'Expired' : isLow(selectedItem) ? 'Low stock' : isExpiring(selectedItem) ? 'Expiring soon' : 'In range'}</span></div>
+            <div className="li-reorder-line">Reorder at <strong>{formatQuantity(selectedItem.reorderPoint)} {selectedItem.unit}</strong>{selectedItem.expiry && <span> · Expires {formatInventoryDate(selectedItem.expiry)}</span>}</div>
+            <div className="li-inline-action-tabs" role="group" aria-label="Stock movement">
+              <button type="button" data-testid="inventory-inline-use-mode" aria-label="Use stock from selected item" aria-pressed={inlineAction === 'used'} onClick={() => { setInlineAction('used'); setInlineError('') }} disabled={selectedItem.archived || storageStatus !== 'ready' || inlineSaving}><span aria-hidden="true">−</span> Use</button>
+              <button type="button" data-testid="inventory-inline-receive-mode" aria-label="Receive stock for selected item" aria-pressed={inlineAction === 'received'} onClick={() => { setInlineAction('received'); setInlineError('') }} disabled={selectedItem.archived || storageStatus !== 'ready' || inlineSaving}><span aria-hidden="true">＋</span> Receive</button>
+            </div>
+            <div className="li-inline-amount"><button type="button" aria-label="Decrease amount" onClick={() => setInlineAmount(value => stepAmount(value, -1))} disabled={selectedItem.archived || storageStatus !== 'ready' || inlineSaving}>−</button><span><input data-testid="inventory-inline-amount" aria-label={`Amount to ${inlineAction === 'received' ? 'receive' : 'use'}`} type="number" min="0" step="any" value={inlineAmount} onChange={event => { setInlineAmount(event.currentTarget.value); setInlineError('') }} disabled={selectedItem.archived || storageStatus !== 'ready' || inlineSaving} /><small>{selectedItem.unit}</small></span><button type="button" aria-label="Increase amount" onClick={() => setInlineAmount(value => stepAmount(value, 1))} disabled={selectedItem.archived || storageStatus !== 'ready' || inlineSaving}>＋</button></div>
+            <p className={`li-inline-preview ${inlineError ? 'has-error' : ''}`} aria-live="polite">{inlinePreviewMessage(selectedItem, inlineAction, inlineAmount, inlineError)}</p>
+            <button className="li-record-movement" type="submit" data-testid="inventory-inline-record" disabled={selectedItem.archived || storageStatus !== 'ready' || inlineSaving || Boolean(inlineError) || !canApplyInline(selectedItem, inlineAction, inlineAmount)}>{inlineSaving ? 'Saving…' : inlineAction === 'received' ? 'Record receipt' : 'Record use'} <span aria-hidden="true">→</span></button>
+          </form>
+          <section className="li-item-movements" aria-labelledby="li-item-movements-title"><div className="li-movement-heading"><h3 id="li-item-movements-title">Recent movements</h3><span>{snapshot.history.filter(event => event.itemId === selectedItem.id).length}</span></div>
+            {snapshot.history.filter(event => event.itemId === selectedItem.id).slice(0, 4).length === 0 ? <p className="li-movements-empty">New stock activity will appear here.</p> : <ol>{snapshot.history.filter(event => event.itemId === selectedItem.id).slice(0, 4).map(event => <li key={event.id}><span className={`li-movement-mark li-movement-${event.action}`} aria-hidden="true">{event.action === 'received' ? '+' : event.action === 'used' ? '−' : '·'}</span><span className="li-movement-event"><strong>{actionLabel(event.action)}</strong><small>{event.details || event.itemName}</small></span><time dateTime={event.timestamp}>{formatMovementDate(event.timestamp)}</time></li>)}</ol>}
+          </section>
+        </aside>}
+        </div>
 
         <section className="li-stat-grid" aria-label="Inventory summary">
           <div className="li-stat"><span>Active items</span><strong>{stats.total}</strong><small>Across all locations</small></div>
@@ -1397,6 +1536,8 @@ function InventoryRow({
   practice = false,
   updated = false,
   disabled = false,
+  selected = false,
+  onSelect,
   onEdit,
   onAdjust,
   onArchive,
@@ -1406,6 +1547,8 @@ function InventoryRow({
   practice?: boolean
   updated?: boolean
   disabled?: boolean
+  selected?: boolean
+  onSelect: (item: InventoryItem) => void
   onEdit: (item: InventoryItem) => void
   onAdjust: (item: InventoryItem, action: 'received' | 'used') => void
   onArchive: (item: InventoryItem) => void
@@ -1419,21 +1562,24 @@ function InventoryRow({
       ...(!isExpired(item) && !isExpiring(item) && !isLow(item) ? [{ label: 'In range', kind: 'good' }] : []),
     ]
   const remainingDays = daysUntil(item.expiry)
-  const expiryLabel = !item.expiry ? 'No expiry date' : isExpired(item) ? `Expired ${item.expiry}` : remainingDays === 0 ? 'Expires today' : item.expiry
+  const expiryLabel = !item.expiry ? 'No expiry date' : isExpired(item) ? `Expired ${formatInventoryDate(item.expiry)}` : remainingDays === 0 ? 'Expires today' : formatInventoryDate(item.expiry)
   const isPracticeSample = practice && item.id === PRACTICE_PBS_ID
 
-  return <article className={`li-item-card ${item.archived ? 'li-item-archived' : ''} ${updated ? 'li-item-updated' : ''}`} aria-label={`${item.name}, ${item.amount} ${item.unit}`} aria-live={updated ? 'polite' : undefined} data-testid="inventory-item-card" data-practice-anchor={isPracticeSample ? 'inventory-practice-item' : undefined}>
-    <div className="li-item-main"><span className="li-item-avatar" aria-hidden="true">{item.name.slice(0, 1).toLocaleUpperCase()}</span><div><h3>{item.name}</h3><p>{item.category} · {item.room}{item.lot ? ` · Lot ${item.lot}` : ''}</p>{item.supplier && <small className="li-item-note">{item.supplier}{item.catalogNumber ? ` · ${item.catalogNumber}` : ''}</small>}{item.notes && <small className="li-item-note">{item.notes}</small>}{item.sdsUrl && <a className="li-sds-link" href={item.sdsUrl} target="_blank" rel="noreferrer">Open safety sheet<span className="li-visually-hidden"> for {item.name}</span></a>}</div></div>
-    <div className="li-item-meta"><span className="li-item-meta-label">Storage location</span><strong>{item.location}</strong></div>
-    <div className="li-item-meta"><span className="li-item-meta-label">Expiry</span><strong className={isExpired(item) ? 'li-expired-text' : ''}>{expiryLabel}</strong></div>
-    <div className="li-item-stock"><span className="li-item-meta-label">In stock</span><strong className={updated ? 'li-stock-value-updated' : undefined}>{formatQuantity(item.amount)} <small>{item.unit}</small></strong>{updated && <span className="li-stock-feedback" role="status">{practice ? 'Updated' : 'Saved'}</span>}<span>Reorder at {formatQuantity(item.reorderPoint)}</span></div>
-    <div className="li-item-status" aria-label="Status">{badges.map(badge => <span key={badge.label} className={`li-badge li-badge-${badge.kind}`}>{badge.label}</span>)}</div>
+  return <article className={`li-item-card ${item.archived ? 'li-item-archived' : ''} ${updated ? 'li-item-updated' : ''} ${selected ? 'li-item-selected' : ''}`} aria-label={`${item.name}, ${item.amount} ${item.unit}`} aria-live={updated ? 'polite' : undefined} data-testid="inventory-item-card" data-practice-anchor={isPracticeSample ? 'inventory-practice-item' : undefined}>
+    <button type="button" className="li-stock-row-select" aria-pressed={selected} aria-label={`Select ${item.name}, ${formatQuantity(item.amount)} ${item.unit}`} onClick={() => onSelect(item)}>
+      <span className="li-row-item"><span className="li-row-art"><ItemIllustration item={item} /></span><span className="li-row-name"><strong>{item.name}</strong><small>{item.lot ? `LOT ${item.lot}` : item.category}{item.supplier ? ` · ${item.supplier}` : ''}</small></span></span>
+      <span className="li-row-place"><strong>{item.room}</strong><small>{item.location}</small></span>
+      <span className="li-row-stock"><strong className={updated ? 'li-stock-value-updated' : undefined}>{formatQuantity(item.amount)} <small>{item.unit}</small></strong><small>Reorder {formatQuantity(item.reorderPoint)}</small>{updated && <span className="li-stock-feedback" role="status">{practice ? 'Updated' : 'Saved'}</span>}</span>
+      <span className={`li-row-expiry ${isExpired(item) ? 'li-expired-text' : ''}`}><strong>{expiryLabel}</strong>{isExpiring(item) && !isExpired(item) && <small>Expiring soon</small>}</span>
+      <span className="li-item-status" aria-label="Status">{badges.map(badge => <span key={badge.label} className={`li-badge li-badge-${badge.kind}`}>{badge.label}</span>)}</span>
+      <span className="li-row-arrow" aria-hidden="true">›</span>
+    </button>
     <div className="li-item-actions">
       {item.archived ? <><button type="button" className="li-small-button" onClick={() => onRestore(item)} disabled={disabled}>Restore</button><button type="button" className="li-small-button" onClick={() => onEdit(item)} disabled={disabled}>Edit</button></> : <>
         <button type="button" className="li-small-button" data-testid="inventory-receive" data-practice-anchor={isPracticeSample ? 'inventory-practice-receive' : undefined} onClick={() => onAdjust(item, 'received')} disabled={disabled}><svg aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M8 2v8m-3-3 3 3 3-3M3 12.5h10" /></svg>Receive</button>
         <button type="button" className="li-small-button" data-testid="inventory-use" data-practice-anchor={isPracticeSample ? 'inventory-practice-use' : undefined} onClick={() => onAdjust(item, 'used')} disabled={disabled || item.amount <= 0}><svg aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="m5 2 9 9-2 2-9-9 2-2Zm-2 2 4-4m6 14 2-2M3 8l-2 2m7-2-2 2" /></svg>Use</button>
-        <button type="button" className="li-menu-button" aria-label={`More actions for ${item.name}`} title="Edit or archive" onClick={() => onArchive(item)} disabled={disabled}>Archive</button>
         <button type="button" className="li-menu-button" aria-label={`Edit ${item.name}`} title="Edit item" onClick={() => onEdit(item)} disabled={disabled}>Edit</button>
+        <button type="button" className="li-menu-button" aria-label={`Archive ${item.name}`} title="Archive item" onClick={() => onArchive(item)} disabled={disabled}>Archive</button>
       </>}
     </div>
   </article>

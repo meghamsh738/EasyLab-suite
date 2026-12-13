@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 110" fill="none" aria-hidden="true"><defs><linearGradient id="vessel8"><stop offset="0" stop-color="#8da29e"/><stop offset="0.2" stop-color="#cddfdb"/><stop offset="0.4" stop-color="#f9f8ed"/><stop offset="0.6" stop-color="#e6e9dc"/><stop offset="0.8" stop-color="#a7b6ad"/><stop offset="1" stop-color="#d5d9c9"/></linearGradient><linearGradient id="vessel8-cap"><stop offset="0" stop-color="#087567"/><stop offset="0.3333333333333333" stop-color="#66d0b1"/><stop offset="0.6666666666666666" stop-color="#2d9d89"/><stop offset="1" stop-color="#075449"/></linearGradient><linearGradient id="vessel8-label"><stop offset="0" stop-color="#aaa991"/><stop offset="0.25" stop-color="#ede8d3"/><stop offset="0.5" stop-color="#fffdf0"/><stop offset="0.75" stop-color="#eeebd9"/><stop offset="1" stop-color="#c8c9b8"/></linearGradient></defs>
+  <ellipse cx="42" cy="103" rx="33" ry="5.6" fill="#082e2a" opacity=".14"/>
+  <path d="M13 25Q6 28 6 36V95Q6 106 40 106T74 95V36Q74 28 67 25Z" fill="url(#vessel8)" stroke="#8da29e" stroke-width="1.25"/>
+  <path d="M12 95Q38 104 68 95" stroke="#8da29e" fill="none" stroke-width="3" opacity=".61"/>
+  <path d="M27 33Q26 39 15 43" stroke="#fff9cd" stroke-width="3.3" stroke-linecap="round" opacity=".47" fill="none"/>
+  <path d="M16 49V92" stroke="#fffbd3" stroke-linecap="round" opacity=".31" stroke-width="5"/>
+  <path d="M62 47V94" stroke="#fff8d8" stroke-linecap="round" opacity=".18" stroke-width="2.1"/>
+  <path d="M10 54Q40 61 70 54V89Q40 96 10 89Z" fill="url(#vessel8-label)"/>
+  <path d="M10 56Q40 63 70 56" fill="none" stroke="#2d9d89" stroke-width="4"/>
+  <g stroke="#394a43" stroke-width="1.15" opacity=".53"><path d="M21 79Q40 82 59 79M21 82Q40 85 48 83"/></g>
+
+  <path d="M14 10V24c0 7 52 7 52 0V10Z" fill="url(#vessel8-cap)" stroke="#075449" stroke-width="1"/>
+  <g opacity=".55" stroke="#075449" stroke-width="1.1"><path d="M16 13v12"/><path d="M19 13v12"/><path d="M22 13v12"/><path d="M25 13v12"/><path d="M28 13v12"/><path d="M31 13v12"/><path d="M34 13v12"/><path d="M37 13v12"/><path d="M40 13v12"/><path d="M43 13v12"/><path d="M46 13v12"/><path d="M49 13v12"/><path d="M52 13v12"/><path d="M55 13v12"/><path d="M58 13v12"/><path d="M61 13v12"/></g>
+  <ellipse cx="40" cy="10" rx="26" ry="5.6" fill="#66d0b1" stroke="#075449" stroke-width="1.2"/>
+  <ellipse cx="40" cy="10" rx="22.2" ry="3.5" fill="#2d9d89"/>
+  <path d="M18 10q5-4 28-3" stroke="#fff" opacity=".45" fill="none" stroke-linecap="round" stroke-width="1.7"/>
+</svg>

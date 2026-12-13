@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 110" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="surg-shell" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f3edda"/><stop offset=".52" stop-color="#d5ded0"/><stop offset="1" stop-color="#879c90"/></linearGradient>
+        <linearGradient id="surg-pad" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#ff9a65"/><stop offset=".55" stop-color="#eb704b"/><stop offset="1" stop-color="#bd493b"/></linearGradient>
+        <linearGradient id="surg-metal" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#678781"/><stop offset=".5" stop-color="#d6e5d7"/><stop offset="1" stop-color="#627e77"/></linearGradient>
+      </defs>
+      <g stroke-linejoin="round" stroke-linecap="round">
+        <ellipse cx="91" cy="97" rx="65" ry="6" fill="#061f1d" opacity=".38"/>
+        <path d="M127 70 128 46 112 32 102 26" fill="none" stroke="#526f69" stroke-width="7"/>
+        <path d="M127 68 128 46 112 32 102 26" fill="none" stroke="url(#surg-metal)" stroke-width="4.2"/>
+        <circle cx="128" cy="46" r="4.2" fill="#eff0dc" stroke="#536e67" stroke-width="1.7"/>
+        <circle cx="112" cy="32" r="3.5" fill="#d5e4d7" stroke="#536e67" stroke-width="1.5"/>
+        <path d="M96 21 Q98 15 105 15 L117 18 Q121 20 118 23 L103 30 Q98 31 95 27Z" fill="url(#surg-shell)" stroke="#536e67" stroke-width="1.8"/>
+        <path d="M97 26 116 21 112 27 101 31Z" fill="#a7c3b4" stroke="#617b72" stroke-width="1.2"/>
+        <circle cx="101" cy="26" r="1.4" fill="#ffe8a6"/><circle cx="106" cy="25" r="1.4" fill="#fff1bd"/><circle cx="111" cy="23" r="1.4" fill="#ffe8a6"/>
+        <path d="M128 66 137 70 137 73 125 73 120 70Z" fill="#69857e" stroke="#334f4a" stroke-width="1.5"/>
+        <path d="M81 76 91 76 94 91 86 94 79 90Z" fill="url(#surg-metal)" stroke="#405c57" stroke-width="1.5"/>
+        <path d="M72 91 90 85 108 92 90 99 72 94Z" fill="#8ea89c" stroke="#405c57" stroke-width="1.6"/>
+        <path d="M76 91 90 96 104 91" fill="none" stroke="#d7e2d4" stroke-width="1.3" opacity=".8"/>
+        <path d="M32 57 91 34 150 56 91 81Z" fill="#829991" stroke="#354f4a" stroke-width="1.7"/>
+        <path d="M32 57 91 81 91 88 32 64Z" fill="#718981" stroke="#354f4a" stroke-width="1.5"/>
+        <path d="M91 81 150 56 150 63 91 88Z" fill="#516f68" stroke="#354f4a" stroke-width="1.5"/>
+        <path d="M37 54 92 33 145 54 89 76Z" fill="url(#surg-pad)" stroke="#853f37" stroke-width="1.6"/>
+        <path d="M43 54 60 47 81 55 63 63Z" fill="#ffb27b" stroke="#c45b42" stroke-width="1.2"/>
+        <path d="M63 63 81 55 82 57 64 65Z" fill="#ce5d43" opacity=".85"/>
+        <path d="M70 42 122 62" fill="none" stroke="#ffbd83" stroke-width="1.5" opacity=".76"/>
+        <path d="M86 37 137 57" fill="none" stroke="#a94339" stroke-width="1.1" opacity=".58"/>
+        <path d="M46 54 90 71 135 54" fill="none" stroke="#f9a16d" stroke-width="1.1" opacity=".8"/>
+        <path d="M37 54 32 57M145 54 150 56" stroke="#f4bb8a" stroke-width="1.2"/>
+        <circle cx="41" cy="61" r="1.2" fill="#d9e1d3"/><circle cx="145" cy="60" r="1.2" fill="#d9e1d3"/>
+      </g>
+</svg>

@@ -148,6 +148,62 @@ test('Inventory waits for a pending stock save before returning to tools', async
   expect(saved.items[0].category).toBe('Updated reagent')
 })
 
+test('stockroom inspector previews movement, clears drafts on item change, and ignores duplicate submits', async ({ page }) => {
+  await openInventory(page)
+  await addItem(page, {
+    'Item name': 'Preview PBS',
+    Category: 'Reagent',
+    Room: 'Lab',
+    'Storage location': 'Fridge B',
+    Unit: 'mL',
+    'Amount in stock': '4',
+    'Reorder point': '1',
+  }, 1)
+
+  const amountField = page.getByTestId('inventory-inline-amount')
+  await amountField.fill('2')
+  await expect(page.locator('.li-inline-preview')).toContainText('After use')
+  await expect(page.locator('.li-inline-preview')).toContainText('2 mL')
+
+  await page.evaluate(async storageKey => {
+    const lockWindow = window as Window & { releaseInlineInventoryTestLock?: () => void }
+    let markAcquired!: () => void
+    const acquired = new Promise<void>(resolve => { markAcquired = resolve })
+    const holdLock = new Promise<void>(resolve => { lockWindow.releaseInlineInventoryTestLock = resolve })
+    void navigator.locks.request(`${storageKey}:write`, { mode: 'exclusive' }, async () => {
+      markAcquired()
+      await holdLock
+    })
+    await acquired
+  }, STORAGE_KEY)
+  await page.evaluate(() => {
+    const form = document.querySelector('[data-testid="inventory-item-inspector"] form')
+    if (!form) throw new Error('Inspector movement form was not rendered.')
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  })
+  await expect(page.getByText('Saving changes…', { exact: true })).toBeVisible()
+  await page.evaluate(() => (window as Window & { releaseInlineInventoryTestLock?: () => void }).releaseInlineInventoryTestLock?.())
+  await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible()
+  const saved = await page.evaluate(storageKey => JSON.parse(localStorage.getItem(storageKey)!), STORAGE_KEY)
+  expect(saved.items[0]).toMatchObject({ name: 'Preview PBS', amount: 2 })
+  expect(saved.history.filter((event: { action: string }) => event.action === 'used')).toHaveLength(1)
+
+  await addItem(page, {
+    'Item name': 'Supply box',
+    Category: 'Consumables',
+    Room: 'Lab',
+    'Storage location': 'Shelf C',
+    Unit: 'packs',
+    'Amount in stock': '8',
+    'Reorder point': '2',
+  }, 2)
+  await page.getByTestId('inventory-inline-amount').fill('7')
+  await page.getByRole('searchbox', { name: 'Search inventory' }).fill('Supply box')
+  await expect(page.getByTestId('inventory-item-inspector')).toContainText('Supply box')
+  await expect(page.getByTestId('inventory-inline-amount')).toHaveValue('1')
+})
+
 test('stock bookmarks share one editable source and exports contain only visible rows', async ({ page }) => {
   await openInventory(page)
   const formulaName = '=HYPERLINK("https://example.invalid","buffer")'
