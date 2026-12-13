@@ -1,6 +1,6 @@
 {
   "name": "easylab-suite-next",
-  "version": "0.3.0-dev.1",
+  "version": "0.3.0-dev.2",
   "productName": "Easylab Suite Next (Dev)",
   "description": "Easylab Suite launcher for lab notebook, cDNA, qPCR planning, and analysis",
   "author": "Meghamsh Teja",
@@ -40,6 +40,7 @@
     },
     "files": [
       "desktop/electron/**/*",
+      "web/src/assets/ui/easylab-flask.svg",
       "scripts/runtime-isolation.cjs",
       ".suite-dist/web/**/*"
     ],

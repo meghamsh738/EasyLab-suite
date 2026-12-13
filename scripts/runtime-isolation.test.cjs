@@ -151,7 +151,7 @@ test('package metadata carries a distinct Next app identity and matching lockfil
   const packageJson = JSON.parse(fs.readFileSync(path.join(suiteRoot, 'package.json'), 'utf8'))
   const packageLock = JSON.parse(fs.readFileSync(path.join(suiteRoot, 'package-lock.json'), 'utf8'))
   assert.equal(packageJson.name, 'easylab-suite-next')
-  assert.equal(packageJson.version, '0.3.0-dev.1')
+  assert.equal(packageJson.version, '0.3.0-dev.2')
   assert.equal(packageJson.build.appId, 'com.meghamshteja.easylab.suite.nextdev')
   assert.match(packageJson.productName, /Next/)
   assert.ok(packageJson.build.files.includes('scripts/runtime-isolation.cjs'))
