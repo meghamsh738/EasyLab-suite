@@ -132,6 +132,8 @@ function mountWorkspace({ moduleId, label, tasks, css }, openDestination, canRec
       const activeId = result.activeId === undefined ? id : result.activeId
       const current = buttons.find(button => button.dataset.workspaceAction === activeId)
       current?.setAttribute('aria-current', 'location')
+      // Keep the selected task visible after switching or resuming in a narrow window.
+      current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
       remember(current?.dataset.workspaceAction)
     } else {
       remember(null)

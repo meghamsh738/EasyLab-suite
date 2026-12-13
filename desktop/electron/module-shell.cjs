@@ -3,7 +3,7 @@ const path = require('node:path')
 const { toolIdentity } = require('./tool-identity.cjs')
 
 // Suite-owned presentation is applied to bundled modules without changing their data or calculations.
-function mountModuleShell({ moduleId, label, modules, theme, identity }) {
+function mountModuleShell({ moduleId, label, modules, theme, shellCss, flask, identity }) {
   const api = window.electronAPI
   if (!api?.returnToSuite) return
   const previousShell = document.getElementById('easylab-module-shell')
@@ -21,41 +21,32 @@ function mountModuleShell({ moduleId, label, modules, theme, identity }) {
   // Shadow DOM prevents module button, select and modal styles from leaking into navigation.
   shell.style.setProperty('--tool-accent', identity.accent)
   const root = shell.attachShadow({ mode: 'open' })
-  root.innerHTML = `<style>
-    :host { position: fixed; inset: 0 0 auto; z-index: 2147483400; display: block; font: 14px/1.4 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #fff; }
-    * { box-sizing: border-box; }
-    header { height: 64px; background: #183734; border-bottom: 3px solid var(--tool-accent); padding: 0 28px; display: flex; align-items: center; justify-content: space-between; gap: 18px; }
-    .identity, .actions { display: flex; align-items: center; gap: 20px; min-width: 0; }
-    .brand { font-size: 14px; font-weight: 600; white-space: nowrap; color: #c3d7ce; }
-    .title { color: #e1eeeb; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .identity { gap: 12px; }
-    .tool-icon { width: 40px; height: 40px; padding: 3px; border-radius: 8px; background: #f2f6f1; object-fit: contain; }
-    @media (prefers-reduced-motion: no-preference) {
-      button { transition: background-color .16s, transform .16s; }
-      button:active:not(:disabled) { transform: translateY(1px); }
-    }
-    .actions { flex-shrink: 0; gap: 12px; }
-    button, select { font: inherit; border-radius: 6px; min-height: 36px; padding: 7px 13px; border: 1px solid #a1b8b3; background: #fff; color: #172e35; cursor: pointer; }
-    select { width: 212px; }
-    button:hover { background: #e8f2ef; }
-    .home { color: #fff; background: #226b60; border-color: #448f82; }
-    .home:hover { background: #2b7e71; }
-    :is(button,select):focus-visible { outline: 3px solid #84dbc9; outline-offset: 3px; }
-    button:disabled, select:disabled { opacity: .65; cursor: wait; }
-    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    .error { margin: 0; padding: 12px 28px; background: #fff1ed; color: #8b3026; border-bottom: 1px solid #e4b3ab; }
-    .error[hidden], .message[hidden], button[hidden], .browser-short { display: none; }
-    .message { margin: 0; padding: 10px 28px; background: #e8f4ef; color: #214f45; border-bottom: 1px solid #bbd8cc; }
-    dialog { width: min(430px, calc(100vw - 36px)); border: 1px solid #d9e2e5; border-radius: 12px; padding: 26px; color: #172e35; background: #fff; box-shadow: 0 20px 80px #153b3b33; }
-    dialog::backdrop { background: #142e3766; backdrop-filter: blur(3px); }
-    dialog h2 { margin: 0 0 12px; font-size: 22px; font-weight: 600; }
-    dialog p { color: #586971; line-height: 1.6; margin: 0 0 24px; }
-    .dialog-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
-    .leave { background: #16766b; color: #fff; border-color: #16766b; }
-    @media (max-width: 760px) { header { padding: 0 16px; gap: 12px; } .brand { display: none; } .title { padding: 0; border: 0; font-size: 14px; font-weight: 600; } select { width: 160px; } }
-    @media (max-width: 480px) { .identity { display: none; } .actions { width: 100%; justify-content: space-between; } select { min-width: 0; width: auto; flex: 1; } .actions { gap: 5px; } .actions button { padding-inline: 8px; } }
-    @media (max-width: 600px) { .browser-long { display: none; } .browser-short { display: inline; } .actions:has(.browser:not([hidden])) select { width: 140px; } .actions:has(.browser:not([hidden])) button { font-size: 12px; padding: 7px 9px; } }
-    </style><header aria-label="Suite navigation"><div class="identity"><span class="brand">Easylab Suite Next</span><img class="tool-icon" alt=""><span class="title"></span></div><div class="actions"><label class="sr-only" for="tool-switcher">Switch tool</label><select id="tool-switcher"></select><button class="browser" type="button" aria-label="Open Notebook in browser" hidden><span class="browser-long">Open in browser</span><span class="browser-short">Browser</span></button><button class="practice" type="button">Practice</button><button class="home" type="button">Back to tools</button></div></header><p class="error" role="alert" hidden></p><p class="message" role="status" hidden></p><dialog aria-labelledby="leave-heading"><h2 id="leave-heading">Leave this tool?</h2><p>Changes in this tool may be lost. Export any results you want to keep before leaving.</p><div class="dialog-actions"><button class="stay" type="button">Keep working</button><button class="leave" type="button">Leave tool</button></div></dialog>`
+  root.innerHTML = `<style>${shellCss}</style>
+    <header aria-label="Suite navigation">
+      <div class="identity">
+        <span class="brand"><img width="34" height="34" alt="" src="${flask}">EasyLab<span>&nbsp;Next</span></span>
+        <img class="tool-icon" alt=""><span class="title"></span>
+      </div>
+      <div class="actions">
+        <label class="sr-only" for="tool-switcher">Switch tool</label>
+        <select id="tool-switcher"></select>
+        <button class="browser" type="button" aria-label="Open Notebook in browser" hidden>
+          <span class="browser-long">Open in browser</span><span class="browser-short">Browser</span>
+        </button>
+        <button class="practice" type="button">Practice</button>
+        <button class="home" type="button">Back to tools</button>
+      </div>
+    </header>
+    <p class="error" role="alert" hidden></p>
+    <p class="message" role="status" hidden></p>
+    <dialog aria-labelledby="leave-heading">
+      <h2 id="leave-heading">Leave this tool?</h2>
+      <p>Changes in this tool may be lost. Export any results you want to keep before leaving.</p>
+      <div class="dialog-actions">
+        <button class="stay" type="button">Keep working</button>
+        <button class="leave" type="button">Leave tool</button>
+      </div>
+    </dialog>`
   root.querySelector('.tool-icon').src = identity.icon
   root.querySelector('.title').textContent = label
   const select = root.querySelector('select')
@@ -182,7 +173,9 @@ function mountModuleShell({ moduleId, label, modules, theme, identity }) {
 }
 
 function buildModuleShellOverlayScript(moduleId, label, modules) {
+  const shellCss = fs.readFileSync(path.join(__dirname, 'module-shell.css'), 'utf8')
+  const flask = 'data:image/svg+xml;base64,' + fs.readFileSync(path.join(__dirname, '../../web/src/assets/ui/easylab-flask.svg')).toString('base64')
   const theme = fs.readFileSync(path.join(__dirname, 'module-theme.css'), 'utf8')
-  return `;(${mountModuleShell.toString()})(${JSON.stringify({ moduleId, label, modules, theme, identity: toolIdentity(moduleId) })});`
+  return `;(${mountModuleShell.toString()})(${JSON.stringify({ moduleId, label, modules, theme, shellCss, flask, identity: toolIdentity(moduleId) })});`
 }
 module.exports = { buildModuleShellOverlayScript }
