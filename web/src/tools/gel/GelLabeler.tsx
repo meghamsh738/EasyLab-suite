@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import './GelLabeler.css'
 import gelIcon from '../../assets/module-icons/gel.svg'
+import easyLabMark from '../../assets/ui/easylab-flask.svg'
 import sgroeyPracticePhoto from './practice/sgroey-original.jpg?inline'
 import { getGelExportGeometry, labeledPngName, renderLabeledPng } from './exportPng'
 import { clearGelDraft, inspectGelDraft, readGelDraft, saveGelDraft } from './draft'
@@ -772,11 +773,13 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
   const visibleTasks = homeTasks.filter(task => (task.title + ' ' + task.detail).toLocaleLowerCase().includes(taskSearch.trim().toLocaleLowerCase()))
 
   return (
-    <main className="gel-labeler" aria-busy={busy}>
+    <main className={practice ? 'gel-labeler gel-labeler-practice' : 'gel-labeler'} aria-busy={busy}>
       <header className="gel-header">
-        <button className="gel-back" type="button" onClick={() => void handleBack()} disabled={busy} aria-label="Back to tools">
-          <span aria-hidden="true">←</span> Back to tools
-        </button>
+        <div className="gel-suite-brand">
+          <img src={easyLabMark} alt="" width="34" height="34" />
+          <span className="gel-suite-wordmark"><strong>EasyLab</strong><em>Next</em></span>
+        </div>
+        <span className="gel-header-divider" aria-hidden="true" />
         <div className="gel-title-group">
           <div className="gel-title-line">
             <img className="gel-tool-icon" src={gelIcon} alt="" width="40" height="40" />
@@ -786,6 +789,9 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
           <p className="gel-subtitle">Add clear, editable labels to gel and blot images.</p>
         </div>
         {!practice && <span className={`gel-draft-status gel-draft-${draftSaveState}`} role="status">{draftStatusText[draftSaveState]}</span>}
+        <button className="gel-back" type="button" onClick={() => void handleBack()} disabled={busy} aria-label="Back to tools">
+          <span aria-hidden="true">←</span> Back to tools
+        </button>
       </header>
 
       {source && viewMode === 'work' && <section className="gel-toolbar" aria-label="Image and project actions">
@@ -857,10 +863,38 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
 
       {!source || viewMode === 'home' ? (
         <section className="gel-home" aria-labelledby="gel-empty-title">
-          <div className="gel-home-copy">
-            <h2 id="gel-empty-title">Start labeling</h2>
-            <p>Open your image or continue a saved project.</p>
-            <label className="gel-task-search">Find a task<input type="search" placeholder="Search Gel Labeler" value={taskSearch} onChange={event => setTaskSearch(event.currentTarget.value)} /></label>
+          <div className="gel-home-intro">
+            <div className="gel-home-copy">
+              <p className="gel-eyebrow">GEL WORKSPACE</p>
+              <h2 id="gel-empty-title">Start labeling</h2>
+              <p>Bring a gel or blot image into the workbench, then add clear, editable labels.</p>
+              {source && <article className="gel-resume-card" aria-label="Current Gel Labeler work">
+                <span className="gel-resume-icon" aria-hidden="true">↻</span>
+                <div className="gel-resume-copy"><strong>Continue current work</strong><span>{source.fileName} · {source.width.toLocaleString()} × {source.height.toLocaleString()} px · {annotations.length} {annotations.length === 1 ? 'label' : 'labels'}</span></div>
+                <button className="gel-button gel-button-secondary" type="button" onClick={() => setViewMode('work')} disabled={busy}>Resume work</button>
+              </article>}
+              {!source && draftInfo && <article className="gel-resume-card" aria-label="Saved local draft">
+                <span className="gel-resume-icon" aria-hidden="true">↻</span>
+                <div className="gel-resume-copy"><strong>Pick up where you left off</strong><span>{draftInfo.fileName} · {draftInfo.labelCount} {draftInfo.labelCount === 1 ? 'label' : 'labels'} · saved {new Date(draftInfo.savedAt).toLocaleString()}</span></div>
+                <button className="gel-button gel-button-secondary" type="button" onClick={() => void resumeLocalDraft()} disabled={busy}>Resume draft</button>
+                <button className="gel-forget-draft" type="button" onClick={() => void forgetLocalDraft()} disabled={busy}>Remove saved draft</button>
+              </article>}
+              {!draftInfo && draftSaveState === 'checking' && <p className="gel-resume-loading" role="status">Checking this device for a saved draft…</p>}
+              <p className="gel-limit-note">Up to 20 MB · 24 megapixels · PNG, JPEG, WebP</p>
+            </div>
+            <div className="gel-home-visual">
+              <figure className="gel-practice-preview">
+                <img src={sgroeyPracticePhoto} alt="Public DNA gel photograph used in guided practice" />
+                <figcaption>Practice photograph · {SGROEY_CREDIT.author} · {SGROEY_CREDIT.license}</figcaption>
+              </figure>
+              {onStartPractice && <button className="gel-button gel-button-secondary" type="button" data-practice-anchor="gel-start-practice" onClick={onStartPractice}>Try practice lesson</button>}
+            </div>
+          </div>
+          <section className="gel-home-shelf" aria-label="Choose a Gel Labeler task">
+            <div className="gel-home-shelf-heading">
+              <div><p className="gel-eyebrow">QUICK START</p><h3>Choose a task</h3></div>
+              <label className="gel-task-search">Find a task<input type="search" placeholder="Search Gel Labeler" value={taskSearch} onChange={event => setTaskSearch(event.currentTarget.value)} /></label>
+            </div>
             <div className="gel-home-objects" aria-label="Gel Labeler tools">
               {visibleTasks.map(task => <button key={task.art} className={task.art === 'imager' ? 'gel-home-object gel-home-object-primary' : 'gel-home-object'} type="button" onClick={task.open} disabled={task.disabled}>
                 <span className="gel-home-object-art" aria-hidden="true">{illustrationAvailable ? <img src={getWorkspaceArt(task.art)} alt="" onError={() => setIllustrationAvailable(false)} /> : task.glyph}</span>
@@ -868,27 +902,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
               </button>)}
             </div>
             {!visibleTasks.length && <p role="status">No matching tasks. Try another word.</p>}
-            {source && <article className="gel-resume-card" aria-label="Current Gel Labeler work">
-              <span className="gel-resume-icon" aria-hidden="true">↻</span>
-              <div className="gel-resume-copy"><strong>Continue current work</strong><span>{source.fileName} · {source.width.toLocaleString()} × {source.height.toLocaleString()} px · {annotations.length} {annotations.length === 1 ? 'label' : 'labels'}</span></div>
-              <button className="gel-button gel-button-secondary" type="button" onClick={() => setViewMode('work')} disabled={busy}>Resume work</button>
-            </article>}
-            {!source && draftInfo && <article className="gel-resume-card" aria-label="Saved local draft">
-              <span className="gel-resume-icon" aria-hidden="true">↻</span>
-              <div className="gel-resume-copy"><strong>Pick up where you left off</strong><span>{draftInfo.fileName} · {draftInfo.labelCount} {draftInfo.labelCount === 1 ? 'label' : 'labels'} · saved {new Date(draftInfo.savedAt).toLocaleString()}</span></div>
-              <button className="gel-button gel-button-secondary" type="button" onClick={() => void resumeLocalDraft()} disabled={busy}>Resume draft</button>
-              <button className="gel-forget-draft" type="button" onClick={() => void forgetLocalDraft()} disabled={busy}>Remove saved draft</button>
-            </article>}
-            {!draftInfo && draftSaveState === 'checking' && <p className="gel-resume-loading" role="status">Checking this device for a saved draft…</p>}
-            <p className="gel-limit-note">Up to 20 MB · 24 megapixels · PNG, JPEG, WebP</p>
-          </div>
-          <div className="gel-home-visual">
-            <figure className="gel-practice-preview">
-              <img src={sgroeyPracticePhoto} alt="Public DNA gel photograph used in guided practice" />
-              <figcaption>Practice photograph · {SGROEY_CREDIT.author} · {SGROEY_CREDIT.license}</figcaption>
-            </figure>
-            {onStartPractice && <button className="gel-button gel-button-secondary" type="button" data-practice-anchor="gel-start-practice" onClick={onStartPractice}>Try practice lesson</button>}
-          </div>
+          </section>
         </section>
       ) : (
         <div className="gel-workspace">

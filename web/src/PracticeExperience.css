@@ -271,3 +271,93 @@
   .practice-experience *::before,
   .practice-experience *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* Guided Gel Labeler uses the same forest, lime and warm-paper language as its tool. */
+.practice-experience-gel-labeler {
+  --gel-practice-forest: #103d3b;
+  --gel-practice-green: #006654;
+  --gel-practice-lime: #bbef95;
+  min-height: 100vh;
+  background: #fafaf6;
+  color: #142e2c;
+  font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif);
+}
+
+.practice-experience-gel-labeler .practice-frame { max-width: 1780px; gap: clamp(14px, 1.6vw, 24px); }
+.practice-experience-gel-labeler .practice-guide {
+  top: 16px;
+  border-color: #dce2da;
+  border-radius: 17px;
+  background: #fff;
+  box-shadow: 0 7px 22px #153d330b, 0 1px 3px #153d3308;
+}
+.practice-experience-gel-labeler .practice-guide-topline {
+  min-height: 48px;
+  border-bottom: 0;
+  background: #103d3b;
+  color: #edf5ef;
+  font-size: 10px;
+  letter-spacing: .1em;
+}
+.practice-experience-gel-labeler .practice-guide-identity { font-size: 13px; }
+.practice-experience-gel-labeler .practice-guide-identity img { width: 29px; height: 29px; padding: 2px; border-radius: 7px; background: #ffffff12; }
+.practice-experience-gel-labeler .practice-progress { height: 6px; accent-color: #148168; }
+.practice-experience-gel-labeler .practice-progress::-webkit-progress-bar { overflow: hidden; border-radius: 8px; background: #e8eee6; }
+.practice-experience-gel-labeler .practice-progress::-webkit-progress-value { border-radius: 8px; background: #148168; transition: width .22s ease; }
+.practice-experience-gel-labeler .practice-progress::-moz-progress-bar { border-radius: 8px; background: #148168; }
+.practice-experience-gel-labeler .practice-guide > h1 {
+  margin: 15px 17px 0;
+  color: #142e2c;
+  font: 500 25px/1.18 "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  letter-spacing: -.5px;
+}
+.practice-experience-gel-labeler .practice-current-step,
+.practice-experience-gel-labeler .practice-finish-step,
+.practice-experience-gel-labeler .practice-finished { padding: 15px 17px 17px; }
+.practice-experience-gel-labeler .practice-step-count { color: #55766a; font-size: 10px; letter-spacing: .07em; text-transform: uppercase; }
+.practice-experience-gel-labeler .practice-current-step h2,
+.practice-experience-gel-labeler .practice-finish-step h2,
+.practice-experience-gel-labeler .practice-finished h2 { color: #173c35; font: 550 19px/1.3 "Iowan Old Style", "Palatino Linotype", Georgia, serif; letter-spacing: -.1px; }
+.practice-experience-gel-labeler .practice-step-hint,
+.practice-experience-gel-labeler .practice-finish-step > p:not(.practice-step-count),
+.practice-experience-gel-labeler .practice-finished > p { color: #5f7069; font-size: 13px; line-height: 1.58; }
+.practice-experience-gel-labeler .practice-show-me,
+.practice-experience-gel-labeler .practice-primary {
+  min-height: 42px;
+  border-color: #bbef95;
+  border-radius: 9px;
+  background: #bbef95;
+  color: #123d32;
+  font-weight: 650;
+}
+.practice-experience-gel-labeler .practice-show-me:hover:not(:disabled),
+.practice-experience-gel-labeler .practice-primary:hover:not(:disabled) { border-color: #d0ffac; background: #d0ffac; color: #002c25; }
+.practice-experience-gel-labeler .practice-waiting { color: #66776f; font-size: 11px; line-height: 1.5; }
+.practice-experience-gel-labeler .practice-live-note { color: #1b6d50; font-size: 12px; }
+.practice-experience-gel-labeler .practice-guide-footer { border-color: #e0e8df; background: #fafaf6; }
+.practice-experience-gel-labeler .practice-quiet-button { min-height: 34px; color: #245247; text-decoration-color: #a7c7b6; }
+.practice-experience-gel-labeler .practice-quiet-button:hover { color: #103d3b; }
+.practice-experience-gel-labeler .practice-final-ack { color: #455e53; }
+.practice-experience-gel-labeler .practice-final-ack input { accent-color: #006654; }
+.practice-experience-gel-labeler .practice-finished-check { border-color: #c4dfa9; background: #f0f8e9; color: #145144; }
+.practice-experience-gel-labeler :is(button, input, select, textarea):focus-visible { outline-color: #38a18e; }
+
+@media (max-width: 760px) {
+  .practice-experience-gel-labeler { padding: 8px; }
+  .practice-experience-gel-labeler .practice-guide { border-radius: 14px; }
+  .practice-experience-gel-labeler .practice-guide > h1 { margin-top: 12px; font-size: 22px; }
+  .practice-experience-gel-labeler .practice-current-step,
+  .practice-experience-gel-labeler .practice-finish-step,
+  .practice-experience-gel-labeler .practice-finished { padding: 11px 14px 13px; }
+  .practice-experience-gel-labeler .practice-current-step h2,
+  .practice-experience-gel-labeler .practice-finish-step h2,
+  .practice-experience-gel-labeler .practice-finished h2 { font-size: 17px; }
+}
+
+@media (max-width: 430px) {
+  .practice-experience-gel-labeler { padding: 5px; }
+  .practice-experience-gel-labeler .practice-guide-topline { padding-inline: 12px; }
+  .practice-experience-gel-labeler .practice-guide > h1 { font-size: 20px; }
+  .practice-experience-gel-labeler .practice-show-me,
+  .practice-experience-gel-labeler .practice-primary { width: 100%; }
+}

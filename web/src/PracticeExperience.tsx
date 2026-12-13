@@ -132,7 +132,7 @@ export default function PracticeExperience({ id, Tool, onExit, onComplete, onSta
     completionStartedRef.current = false
   }
 
-  return <main className="practice-experience" data-testid="practice-experience" data-practice-id={id} style={{ '--tool-accent': toolAccents[id] } as CSSProperties}>
+  return <main className={`practice-experience practice-experience-${id}`} data-testid="practice-experience" data-practice-id={id} style={{ '--tool-accent': toolAccents[id] } as CSSProperties}>
     <div className="practice-frame">
       <div className="practice-tool-region" ref={toolRegionRef}>
         <Tool key={`${id}-${runKey}`} onBack={onExit} onStartPractice={onStartPractice} practice />
