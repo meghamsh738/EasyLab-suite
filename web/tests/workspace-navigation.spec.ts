@@ -58,6 +58,28 @@ test('keyboard navigation preserves a live draft and never generates results on 
     nodes.every(node => (node as HTMLImageElement).naturalWidth > 0))).toBe(true)
 })
 
+test('Planner shortcuts return from the recipe without computing or discarding input', async ({ page }) => {
+  await page.evaluate(() => {
+    const samples = document.querySelector<HTMLElement>('[data-testid="samples-card"]')!
+    samples.querySelector('input')!.value = 'Demo-4'
+    samples.remove()
+    const plate = document.createElement('button')
+    plate.dataset.testid = 'plate-tab'
+    plate.setAttribute('aria-pressed', 'false')
+    plate.textContent = 'Plate layout'
+    plate.onclick = () => {
+      plate.setAttribute('aria-pressed', 'true')
+      plate.after(samples)
+    }
+    document.querySelector('#root')!.prepend(plate)
+  })
+  await page.evaluate(navigation('qpcr-planner'))
+  await page.getByTestId('workspace-home').locator('[data-workspace-action=samples]').click()
+  await expect(page.getByTestId('plate-tab')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('textbox', { name: 'Sample ID' })).toHaveValue('Demo-4')
+  await expect(page.locator('body')).not.toHaveAttribute('data-generated', 'yes')
+})
+
 test('Notebook restores a saved destination when its records arrive, unless the user has started a different task', async ({ page }) => {
   const script = navigation('labnotebook')
   const rememberCalendar = () => page.evaluate(() => localStorage.setItem('easylab:workspace:labnotebook', 'calendar'))

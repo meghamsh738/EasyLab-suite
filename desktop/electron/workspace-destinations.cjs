@@ -109,6 +109,11 @@ async function openWorkspaceDestination(moduleId, actionId) {
   }
 
   if (moduleId === 'qpcr-planner') {
+    // All four shortcuts point into the plate view. The recipe editor unmounts
+    // those sections, so switch back before resolving a target or review gate.
+    if (findVisible('[data-testid="plate-tab"][aria-pressed="false"]')) {
+      await clickNavText('[data-testid="plate-tab"]', () => true);
+    }
     const selectors = {
       samples: '[data-testid="samples-card"]',
       plate: '[data-testid="preview-card"]',
@@ -116,6 +121,7 @@ async function openWorkspaceDestination(moduleId, actionId) {
       export: '[data-testid="output-card"]',
     };
     target = findVisible(selectors[actionId]);
+    if (actionId === 'samples') target = findVisible('[data-testid="planner-start"]') || target;
     const reviewGate = findVisible('[data-testid="plan-review-gate"]');
     const computeButton = findVisible('[data-testid="calculate-btn"]');
     const needsLayout = !reviewGate;

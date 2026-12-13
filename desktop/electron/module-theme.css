@@ -47,6 +47,11 @@ html[data-easylab-module="qpcr-analysis"] [data-testid="stMain"] {
 html[data-easylab-module="qpcr-analysis"] [data-testid="stMainBlockContainer"] {
   padding-top: max(4.25rem, var(--st-top-spacing, 0px));
 }
+/* The redesigned analysis workflow hides Streamlit's toolbar when the
+   steps are visible. Reserve the full height whenever it can be opened. */
+html[data-easylab-module="qpcr-analysis"] [data-testid="stAppViewContainer"]:has(.qpcr-stage-hero):not(:has([data-testid="stExpandSidebarButton"])) [data-testid="stMainBlockContainer"] {
+  padding-top: 1.25rem;
+}
 
 /* Legacy plate styles have broad .empty and text rules. Keep the legend
    compact and the labels legible over the actual data-driven well colours. */
@@ -119,7 +124,7 @@ html[data-easylab-module] :is(.app-bg, .page)::after {
   content: none !important;
   display: none !important;
 }
-html[data-easylab-module] :is(.app-bg, .page) {
+html[data-easylab-module] :is(.app-bg, .page:not(.plate-studio)) {
   padding-left: 0 !important;
 }
 
@@ -301,39 +306,6 @@ html[data-easylab-module="cdna"] .workflow-progress-track span {
   background: var(--suite-lime);
 }
 
-/* qPCR Planner makes the sample input and live plate the visual centre. */
-html[data-easylab-module="qpcr-planner"] :is(.card[data-testid="samples-card"],
-  .card[data-testid="genes-card"]) {
-  color: var(--suite-ink) !important;
-  background: #f1f5ee !important;
-  border-color: #d7e1d8 !important;
-  box-shadow: 0 1px 2px #153d3308, 0 8px 22px #153d3308 !important;
-}
-html[data-easylab-module="qpcr-planner"] :is(.card[data-testid="samples-card"],
-  .card[data-testid="genes-card"]) :is(h2, h3, label, p, span, .muted, .section-title,
-  .field-label, .toggle-label) {
-  color: var(--suite-ink);
-}
-html[data-easylab-module="qpcr-planner"] :is(.app-bg > header.panel, .hero) {
-  color: var(--suite-ink) !important;
-  background: #fff !important;
-  border-color: var(--suite-line) !important;
-  box-shadow: 0 1px 2px #153d3308, 0 8px 22px #153d3308 !important;
-}
-html[data-easylab-module="qpcr-planner"] :is(.app-bg > header.panel, .hero)
-  :is(h1, h2, p, .muted, .eyebrow, .pill, .ghost) {
-  color: var(--suite-ink) !important;
-}
-html[data-easylab-module="qpcr-planner"] :is(.sidebar.panel .sidebar-tabs, .sidebar.panel .sidebar-tabs .tab-button) {
-  background: #f0f4ee !important;
-  color: #38564b !important;
-  border-color: var(--suite-line) !important;
-}
-html[data-easylab-module="qpcr-planner"] .sidebar.panel .sidebar-tabs .tab-button.active {
-  color: #fff !important;
-  background: var(--suite-green) !important;
-}
-
 /* ELISA's five-stage navigator stays dark while its assay setup stays open. */
 html[data-easylab-module="elisa-analysis"] .workflow-nav {
   background: linear-gradient(180deg, #103d3b, #0b3431) !important;
@@ -365,11 +337,17 @@ html[data-easylab-module="qpcr-analysis"] [data-testid="stAppViewContainer"] {
   background: var(--suite-paper);
 }
 html[data-easylab-module="qpcr-analysis"] [data-testid="stSidebar"] {
-  background: #f0f4ee;
-  border-right: 1px solid var(--suite-line);
+  background: #103d3b;
+  color: #f7fbef;
 }
-html[data-easylab-module="qpcr-analysis"] [data-testid="stSidebar"] :is(p, label, span, h1, h2, h3) {
-  color: var(--suite-ink);
+html[data-easylab-module="qpcr-analysis"] [data-testid="stSidebar"] :is(h1, h2, h3) { color: #fff; }
+html[data-easylab-module="qpcr-analysis"] [data-testid="stSidebar"] [role="radiogroup"] label:not(:has(input:checked)) {
+  color: #f7fbef;
+}
+html[data-easylab-module="qpcr-analysis"] .stApp button[kind="primary"]:disabled {
+  color: #526a62 !important;
+  background: #edf1eb !important;
+  border-color: #d7dfd8 !important;
 }
 html[data-easylab-module="qpcr-analysis"] [data-testid="stHeader"] {
   background: var(--suite-paper);
@@ -399,16 +377,6 @@ html[data-easylab-module] :is(.animal-pairing-app, .breeding-app, .ymaze-app) {
   --tool-accent-soft: #e8f4eb;
   --tool-accent-border: #b6d2c2;
   background: var(--suite-paper) !important;
-}
-html[data-easylab-module] :is(.animal-pairing-app, .breeding-app, .ymaze-app) > header.panel {
-  background: #fff !important;
-  color: var(--suite-ink) !important;
-  border-color: var(--suite-line) !important;
-  box-shadow: 0 1px 2px #153d3308, 0 8px 22px #153d3308 !important;
-}
-html[data-easylab-module] :is(.animal-pairing-app, .breeding-app, .ymaze-app) > header.panel
-  :is(h1, h2, h3, p, .muted, .eyebrow, .pill, .status-chip) {
-  color: var(--suite-ink);
 }
 html[data-easylab-module] :is(.animal-pairing-app, .breeding-app, .ymaze-app) .sidebar.panel {
   color: #f6f7ed !important;
