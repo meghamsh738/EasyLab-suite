@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedOn": "2026-11-17",
+  "generatedOn": "2026-12-14",
   "modules": [
     {
       "id": "labnotebook",
@@ -12,7 +12,7 @@
         "lab-note-taking-app"
       ],
       "targetDir": "apps/labnotebook",
-      "sourceRevision": "923575f5cc59abba45648fd83875330422e18fd8",
+      "sourceRevision": "82b18952d20641b27bf03d25b4881abc4a9a389b",
       "repository": "https://github.com/meghamsh738/labnotebook-app"
     },
     {
@@ -25,7 +25,7 @@
         "cdna-calculations-app"
       ],
       "targetDir": "apps/cdna",
-      "sourceRevision": "4d08a8359e5944a8fe5c844b121ab663509cd9ac",
+      "sourceRevision": "f5aa0ce9ee3415703574dff3165116548782827b",
       "repository": "https://github.com/meghamsh738/cDNA-calculations-app"
     },
     {
@@ -39,7 +39,7 @@
         "qpcr-calculations-app-git"
       ],
       "targetDir": "apps/qpcr-planner",
-      "sourceRevision": "c14cdf4a7345786906e5d5465f8020f5fd43b8fc",
+      "sourceRevision": "e253f97a2af8f93581f9651cbea1e93e7b17cb34",
       "repository": "https://github.com/meghamsh738/qPCR-calculations-app"
     },
     {
@@ -52,7 +52,7 @@
         "qpcr-analysis-app"
       ],
       "targetDir": "apps/qpcr-analysis",
-      "sourceRevision": "9b084ccc91320357c0cfb46e0122460abe224eb1",
+      "sourceRevision": "4e85f9e17aeb331f86ac0b01f9065af0e81d3de7",
       "repository": "https://github.com/meghamsh738/qPCR-analysis-app"
     },
     {
@@ -65,7 +65,7 @@
         "ELISA-analysis-app"
       ],
       "targetDir": "apps/elisa-analysis",
-      "sourceRevision": "18eac96fcb334ee359aaf272e409f98bd8921cc8",
+      "sourceRevision": "f1448fc0dc30b42cb3c08204be28e810fc7b7a8a",
       "repository": "https://github.com/meghamsh738/ELISA-analysis-app"
     },
     {
@@ -77,7 +77,7 @@
         "Experiment-pairing-app"
       ],
       "targetDir": "apps/animal-pairing",
-      "sourceRevision": "8db08286d763e09bda5ce1ad061ec0b8683f84a5",
+      "sourceRevision": "6030ed2ece7601f4799f9ae2ce4f718b65c5b23b",
       "repository": "https://github.com/meghamsh738/Experiment-pairing-app"
     },
     {
@@ -89,7 +89,7 @@
         "Mice-breeding-pair-selector"
       ],
       "targetDir": "apps/breeding",
-      "sourceRevision": "e3d23d440df5852969010f1e04d30050120362b0",
+      "sourceRevision": "649e06caa71f124f910520d5515f869a28e909db",
       "repository": "https://github.com/meghamsh738/Mice-breeding-pair-selector"
     },
     {
@@ -101,7 +101,7 @@
         "Y-maze-randomizer"
       ],
       "targetDir": "apps/ymaze",
-      "sourceRevision": "f0fd0f789512fc05390c371083d7458298f36237",
+      "sourceRevision": "bd0d00156e6fffdaf1e1c3a187c68a831563856b",
       "repository": "https://github.com/meghamsh738/Y-maze-randomizer"
     }
   ]
