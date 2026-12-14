@@ -177,20 +177,37 @@ function mountWorkspace({ moduleId, label, tasks, css }, openDestination, canRec
   // Internal step controls and Next buttons can change the active panel
   // without going through a Suite shortcut. Reflect that change without
   // triggering another navigation or moving focus away from the work.
-  if (moduleId === 'qpcr-planner') {
-    const ids = { 'step-samples': 'samples', 'plate-tab': 'plate', 'recipe-tab': 'mix', 'step-export': 'export' }
+  const workflow = {
+    'qpcr-planner': ['.focus-step-rail', ['samples', null, 'plate', 'mix', 'export']],
+    cdna: ['nav[aria-label="Preparation steps"]', ['recipe', 'samples', 'preparation']],
+    'elisa-analysis': ['nav[aria-label="Analysis steps"]', ['plate', 'standards', 'curve', 'results', 'results']],
+    'qpcr-analysis': ['.qpcr-active-step', ['import', null, 'wells', 'methods', 'results', 'results', null]],
+  }[moduleId]
+  if (workflow) {
+    const [selector, shortcuts] = workflow
+    const streamlit = moduleId === 'qpcr-analysis'
+    const readStep = () => {
+      const rail = document.querySelector(selector)
+      if (!rail) return -1
+      if (streamlit) return Number(rail.dataset.step) - 1
+      return Array.from(rail.querySelectorAll('button')).findIndex(button => button.getAttribute('aria-current') === 'step')
+    }
+    let previous = readStep()
     const steps = new MutationObserver(() => {
+      const index = readStep()
+      if (index < 0 || index === previous || index >= shortcuts.length) return
+      previous = index
       if (disposed || bar.hidden || bar.getAttribute('aria-busy') === 'true') return
-      const step = document.querySelector('.focus-step-rail [aria-current="step"]')
-      if (!step) return
-      const id = ids[step.dataset.testid]
       for (const button of bar.querySelectorAll('[data-workspace-action]')) {
-        if (button.dataset.workspaceAction === id) button.setAttribute('aria-current', 'location')
+        if (button.dataset.workspaceAction === shortcuts[index]) button.setAttribute('aria-current', 'location')
         else button.removeAttribute('aria-current')
       }
       notice.hidden = true
     })
-    steps.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['aria-current'] })
+    // Streamlit replaces its step marker on reruns. React keeps its button
+    // nodes mounted and changes aria-current.
+    steps.observe(document.body, { subtree: true, childList: streamlit, attributes: true,
+      attributeFilter: [streamlit ? 'data-step' : 'aria-current'] })
     shell.addEventListener('easylab-dispose', () => steps.disconnect(), { once: true })
   }
   showHome()

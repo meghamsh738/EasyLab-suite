@@ -238,3 +238,31 @@ test('Planner opens the real recipe step without computing, then returns to the 
   await expect(page.getByRole('textbox', { name: 'Sample ID' })).toHaveValue('Sample-A')
   await expect(page.locator('body')).not.toHaveAttribute('data-generated', 'yes')
 })
+
+test('a worksheet step change clears the old prerequisite and follows the selected step without moving focus', async ({ page }) => {
+  await page.evaluate(() => {
+    const nav = document.createElement('nav')
+    nav.setAttribute('aria-label', 'Preparation steps')
+    nav.innerHTML = '<button aria-current="step">Recipe</button><button>Samples</button><button>Review &amp; export</button>'
+    nav.querySelectorAll('button').forEach(button => button.addEventListener('click', () => {
+      nav.querySelector('[aria-current]')?.removeAttribute('aria-current')
+      button.setAttribute('aria-current', 'step')
+    }))
+    document.querySelector('#root')!.prepend(nav)
+    const field = document.createElement('textarea')
+    field.setAttribute('aria-label', 'Sample table')
+    nav.after(field)
+  })
+  await page.evaluate(navigation('cdna'))
+  await page.getByTestId('workspace-home').locator('[data-workspace-action=preparation]').click()
+  const active = page.getByTestId('workspace-shortcuts').locator('[aria-current=location]')
+  const notice = page.getByText('Add or load a sample list before preparing the reaction.')
+  await expect(notice).toBeVisible()
+  await expect(active).toHaveAttribute('data-workspace-action', 'samples')
+  const recipe = page.getByRole('navigation', { name: 'Preparation steps' }).getByRole('button', { name: 'Recipe' })
+  await recipe.click()
+  await expect(active).toHaveAttribute('data-workspace-action', 'recipe')
+  await expect(recipe).toBeFocused()
+  await expect(notice).toBeHidden()
+  await expect(page.locator('body')).not.toHaveAttribute('data-generated', 'yes')
+})

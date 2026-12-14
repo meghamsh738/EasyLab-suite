@@ -39,7 +39,7 @@
         "qpcr-calculations-app-git"
       ],
       "targetDir": "apps/qpcr-planner",
-      "sourceRevision": "3dde0840435ee4ffe01fde0e0a9b6e25f8138e72",
+      "sourceRevision": "c7ba7686f502bcbbeb938bcf62f7d4b6407460b9",
       "repository": "https://github.com/meghamsh738/qPCR-calculations-app"
     },
     {
