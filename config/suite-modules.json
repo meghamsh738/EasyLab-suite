@@ -12,7 +12,7 @@
         "lab-note-taking-app"
       ],
       "targetDir": "apps/labnotebook",
-      "sourceRevision": "1d344fb308d3c4bb758bf765e9c8c75ff6955de3",
+      "sourceRevision": "b01bbdb72a9dca9253888a5cd832765d29f3e5c7",
       "repository": "https://github.com/meghamsh738/labnotebook-app"
     },
     {
@@ -25,7 +25,7 @@
         "cdna-calculations-app"
       ],
       "targetDir": "apps/cdna",
-      "sourceRevision": "3cd63ffe5caa74dda482771ce7c3692a4f07a536",
+      "sourceRevision": "5b68ebc883a662fefae17111e42489764f1fb11e",
       "repository": "https://github.com/meghamsh738/cDNA-calculations-app"
     },
     {
@@ -52,7 +52,7 @@
         "qpcr-analysis-app"
       ],
       "targetDir": "apps/qpcr-analysis",
-      "sourceRevision": "711544d0b9ed2695ebe56393b9b508a19fe32324",
+      "sourceRevision": "15358b5d9cad3f4bb0c2c8e536592a9d84d310dc",
       "repository": "https://github.com/meghamsh738/qPCR-analysis-app"
     },
     {
@@ -65,7 +65,7 @@
         "ELISA-analysis-app"
       ],
       "targetDir": "apps/elisa-analysis",
-      "sourceRevision": "a0cfcfee5686fe0df50b9fbbbaba31554f3b5f97",
+      "sourceRevision": "bc13599be9fdf09e20eef0e5a5c646a69214065c",
       "repository": "https://github.com/meghamsh738/ELISA-analysis-app"
     },
     {
@@ -77,7 +77,7 @@
         "Experiment-pairing-app"
       ],
       "targetDir": "apps/animal-pairing",
-      "sourceRevision": "e2907b3544c85f8886be44200af84d968314ac2a",
+      "sourceRevision": "b8759ca05909b0bd139fa5c17f77aa797a34b4c1",
       "repository": "https://github.com/meghamsh738/Experiment-pairing-app"
     },
     {
@@ -89,7 +89,7 @@
         "Mice-breeding-pair-selector"
       ],
       "targetDir": "apps/breeding",
-      "sourceRevision": "ba4f9afce5a4bdaf373a598d85a810f14c388833",
+      "sourceRevision": "b94d8e0ba7d8139f85515782c9b3eeec1c1716e2",
       "repository": "https://github.com/meghamsh738/Mice-breeding-pair-selector"
     },
     {
