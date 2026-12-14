@@ -358,7 +358,7 @@ async function openWorkspaceDestination(moduleId, actionId) {
         target = roster();
         activeId = 'roster';
         message = 'Add or load an animal roster before processing it for review.';
-      } else if (results && /Results will appear here after processing/i.test(textOf(results))) {
+      } else if (results && /Results will appear here after processing|Start with a small cohort/i.test(textOf(results))) {
         target = findVisible('[data-testid="process-btn"]');
         message = 'Process this roster to create its group or pairing review.';
       } else {
@@ -392,7 +392,7 @@ async function openWorkspaceDestination(moduleId, actionId) {
   if (moduleId === 'ymaze') {
     const animalInput = () => findVisible('[data-testid="ymaze-animal-input"]');
     const hasAnimals = () => Boolean(animalInput()?.value?.trim());
-    const hasSchedule = () => Boolean(findVisible('[data-testid="ymaze-day-table"]') || findVisible('[data-testid="ymaze-assignment-table"]'));
+    const hasSchedule = () => Boolean(findVisible('.schedule-view-tabs') || findVisible('[data-testid="ymaze-day-table"]') || findVisible('[data-testid="ymaze-assignment-table"]'));
     const routeToAnimals = () => {
       target = animalInput();
       activeId = null;
@@ -408,13 +408,15 @@ async function openWorkspaceDestination(moduleId, actionId) {
     } else if (!hasSchedule()) {
       routeToGenerate();
     } else if (actionId === 'arms') {
+      await clickNavText('.schedule-view-tabs button', text => text === 'Assignments');
       target = findVisible('[data-testid="ymaze-assignment-table"]') || findVisible('[aria-label="Learning exit arm counts"]');
     } else if (actionId === 'schedule') {
+      await clickNavText('.schedule-view-tabs button', text => text === 'Schedule');
       const dayHeading = findVisible('h2', (element) => textOf(element) === 'Days');
       target = dayHeading?.closest('.today-card') || findVisible('[data-testid="ymaze-day-table"]');
     } else if (actionId === 'review') {
       const review = document.querySelector('[data-testid="ymaze-review-lock-btn"]');
-      if (review?.disabled && /Inputs changed\. Generate again/i.test(textOf(document.body))) {
+      if (review?.disabled && /Inputs changed\. Generate again|schedule uses earlier inputs/i.test(textOf(document.body))) {
         routeToGenerate();
         message = 'The roster or settings changed. Generate the schedule again before reviewing it.';
       } else {

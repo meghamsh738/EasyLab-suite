@@ -134,31 +134,27 @@ module.exports = {
         target: () => document.querySelector('[data-testid="process-btn"]'),
         done: () => {
           const panel = document.querySelector('[data-testid="breeding-results-panel"]')
-          const direct = Array.from(panel?.querySelectorAll('.today-card') || []).find(card =>
-            card.querySelector('h2')?.textContent.trim() === 'Pairs that can produce the target at each locus')
-          const rows = Array.from(direct?.querySelectorAll('tbody tr') || [])
+          const direct = panel?.querySelector('.candidate-pane')
+          const rows = Array.from(direct?.querySelectorAll('.pair-candidate') || [])
           return rows.length === 2
             && rows.every(row => row.textContent.includes('No shared parent identified')
-              && row.textContent.includes('cre:') && row.textContent.includes('reporter:'))
+              && Array.from(row.querySelectorAll('.candidate-loci .pill')).some(pill => /^cre\s/i.test(pill.textContent))
+              && Array.from(row.querySelectorAll('.candidate-loci .pill')).some(pill => /^reporter\s/i.test(pill.textContent)))
         },
       },
       {
-        instruction: 'Select the candidate with the higher predicted target chance and check its sire and dam in Breeder Preview.',
-        hint: 'The higher-ranked row is Practice Male B × Practice Female. Match both IDs to the sire and dam columns in the preview below the results.',
+        instruction: 'Choose Compare pair for the higher estimate. Check both animals’ parent records.',
+        hint: 'Match Practice Male B and Practice Female to the sire and dam columns in Breeder Preview.',
         target: () => {
           const panel = document.querySelector('[data-testid="breeding-results-panel"]')
-          const direct = Array.from(panel?.querySelectorAll('.today-card') || []).find(card =>
-            card.querySelector('h2')?.textContent.trim() === 'Pairs that can produce the target at each locus')
-          return Array.from(direct?.querySelectorAll('button') || []).find(button => button.textContent.trim() === 'Select') || null
+          const direct = panel?.querySelector('.candidate-pane')
+          return Array.from(direct?.querySelectorAll('button') || []).find(button => button.textContent.trim() === 'Compare pair') || null
         },
         done: () => {
           const panel = document.querySelector('[data-testid="breeding-results-panel"]')
-          const selected = Array.from(panel?.querySelectorAll('.today-card') || []).find(card =>
-            card.querySelector('h2')?.textContent.trim() === 'Selected pair')
-          const selectedNames = selected?.querySelector('.today-head p')?.textContent.trim() || ''
-          const direct = Array.from(panel?.querySelectorAll('.today-card') || []).find(card =>
-            card.querySelector('h2')?.textContent.trim() === 'Pairs that can produce the target at each locus')
-          const topRow = direct?.querySelector('tbody tr')
+          const selectedNames = panel?.querySelector('.selected-pair-pane .selected-heading h2')?.textContent.trim() || ''
+          const direct = panel?.querySelector('.candidate-pane')
+          const topRow = direct?.querySelector('.pair-candidate')
           const headers = Array.from(panel?.querySelectorAll('table') || []).find(table =>
             Array.from(table.querySelectorAll('th')).some(th => th.textContent.trim() === 'breeder_name'))
           const headerNames = Array.from(headers?.querySelectorAll('thead th') || []).map(th => th.textContent.trim())
@@ -190,7 +186,7 @@ module.exports = {
         done: () => {
           const panel = document.querySelector('[data-testid="breeding-results-panel"]')
           const saved = JSON.parse(localStorage.getItem('easylab-next:breeding:review:v1') || '{}')
-          return Boolean(panel?.textContent.includes('Pair locked'))
+          return Boolean(panel?.querySelector('.selected-pair-pane')?.textContent.includes('Selection locked'))
             && Boolean(saved.selectedPairId && saved.lockedPairId === saved.selectedPairId)
             && saved.desiredGenotypeText === 'cre +/+ reporter +/+'
             && saved.confirmSimpleInheritance === true
@@ -234,12 +230,11 @@ module.exports = {
         target: () => document.querySelector('[data-testid="generate-btn"]'),
         done: () => {
           const panel = document.querySelector('[data-testid="ymaze-results-panel"]')
-          const assignment = panel?.querySelector('[data-testid="ymaze-assignment-table"]')
-          const days = Array.from(panel?.querySelectorAll('.editor-tabs button') || [])
-          return Boolean(panel?.textContent.includes('5 days')
-            && panel.textContent.includes('Trials/day: 10')
-            && days.length === 5
-            && Array.from(assignment?.querySelectorAll('tbody tr') || []).some(row => row.textContent.includes('A1')))
+          const dayTable = panel?.querySelector('[data-testid="ymaze-day-table"]')
+          const days = panel?.querySelectorAll('.day-timeline button')
+          return days?.length === 5
+            && document.querySelector('[data-testid="ymaze-trials-input"]')?.value === '10'
+            && Array.from(dayTable?.querySelectorAll('tbody tr') || []).some(row => row.querySelector('td')?.textContent.trim() === 'A1')
         },
       },
       {
@@ -249,11 +244,14 @@ module.exports = {
         done: () => document.querySelector('select[aria-label="Lock exit arm for A1"]')?.value === '3',
       },
       {
-        instruction: 'Regenerate and check that A1 is still assigned to Arm 3 with the lock shown.',
+        instruction: 'Regenerate, then open Assignments to check that A1 is locked to Arm 3.',
         hint: 'The assignment table should list A1 · Arm 3 · Locked after the new schedule is generated.',
-        target: () => document.querySelector('[data-testid="generate-btn"]'),
+        target: () => document.querySelector('.review-notice')
+          ? document.querySelector('[data-testid="generate-btn"]')
+          : Array.from(document.querySelectorAll('.schedule-view-tabs button')).find(tab => tab.textContent.trim() === 'Assignments'),
         done: () => {
           const panel = document.querySelector('[data-testid="ymaze-results-panel"]')
+          if (panel?.querySelector('.review-notice')) return false
           const row = Array.from(panel?.querySelectorAll('[data-testid="ymaze-assignment-table"] tbody tr') || [])
             .find(item => item.querySelector('td')?.textContent.trim() === 'A1')
           const cells = Array.from(row?.querySelectorAll('td') || []).map(cell => cell.textContent.trim())

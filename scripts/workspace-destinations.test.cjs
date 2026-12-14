@@ -353,3 +353,32 @@ test('resume requires automatically restored work and excludes explicit-open wor
   saved.set('easylab-next:ymaze:reviewed-run:v1', JSON.stringify({ format: 'easylab-ymaze-run', version: 1, reviewed: false, schedule: {} }))
   assert.equal(recover('ymaze', 'review'), false)
 })
+
+test('Y-maze shortcuts switch between day and assignment views without regenerating or locking', async () => {
+  const animals = { ...element(), value: 'Demo animal' }
+  const tabs = [element('Schedule'), element('Assignments'), element('Balance & rules')]
+  const day = element()
+  const assignments = element()
+  const generate = element()
+  const lock = element()
+  let selected = 'Balance & rules'
+  for (const tab of tabs) tab.click = () => { selected = tab.innerText }
+  const document = {
+    querySelectorAll(selector) {
+      if (selector === '[data-testid="ymaze-animal-input"]') return [animals]
+      if (selector === '.schedule-view-tabs') return [element()]
+      if (selector === '.schedule-view-tabs button') return tabs
+      if (selector === '[data-testid="ymaze-day-table"]' && selected === 'Schedule') return [day]
+      if (selector === '[data-testid="ymaze-assignment-table"]' && selected === 'Assignments') return [assignments]
+      if (selector === '[data-testid="generate-btn"]') return [generate]
+      if (selector === '[data-testid="ymaze-review-lock-btn"]') return [lock]
+      return []
+    },
+  }
+  const open = browserFunction(openWorkspaceDestination, { document, window: {} })
+  assert.equal((await open('ymaze', 'arms')).activeId, 'arms')
+  assert.equal(assignments.focused, 1)
+  assert.equal((await open('ymaze', 'schedule')).activeId, 'schedule')
+  assert.equal(day.focused, 1)
+  assert.equal(generate.clicked + lock.clicked, 0)
+})
