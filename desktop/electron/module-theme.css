@@ -15,6 +15,19 @@ html[data-easylab-module] body {
 html[data-easylab-module] #root {
   min-height: calc(100dvh - var(--easylab-suite-shell-offset));
 }
+/* Notebook scrolls its index and editor independently. Size both from the
+   space remaining below the live Suite controls, including wrapped toolbars. */
+html[data-easylab-module="labnotebook"] body #root,
+html[data-easylab-module="labnotebook"] body #root .lab-notebook-app.suite-shell,
+html[data-easylab-module="labnotebook"] body #root .lab-notebook-app.suite-shell > .app-shell {
+  min-height: 0 !important;
+  height: calc(100dvh - var(--easylab-suite-shell-offset)) !important;
+}
+html[data-easylab-module="labnotebook"] body #root .lab-notebook-app.suite-shell > .app-shell > :is(main.editor, aside.sidebar) {
+  min-height: 0 !important;
+  height: 100% !important;
+  max-height: 100% !important;
+}
 html[data-easylab-module="labnotebook"] :is(.app-shell, .auth-gate-shell) {
   height: calc(100dvh - var(--easylab-suite-shell-offset));
 }

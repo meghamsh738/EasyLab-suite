@@ -27,6 +27,24 @@ async function addItem(page: Page, fields: Record<string, string>, itemCount: nu
   await waitForSavedCount(page, itemCount)
 }
 
+test('reduced motion keeps the stockroom illustrations still on hover and keyboard focus', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openInventory(page)
+  const chemicals = page.getByTestId('inventory-bookmark-category-chemicals')
+  const art = chemicals.locator('.li-original-art')
+  await expect(art).toBeVisible()
+  await chemicals.hover()
+  await expect(art).toHaveCSS('transform', 'none')
+  await expect(art).toHaveCSS('animation-name', 'none')
+  await expect(art).toHaveCSS('transition-duration', '0s')
+  await page.mouse.move(0, 0)
+  await chemicals.focus()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Shift+Tab')
+  await expect(chemicals).toBeFocused()
+  await expect(art).toHaveCSS('transform', 'none')
+})
+
 test('Lab Inventory migrates a v1 backup without changing stock IDs or amounts', async ({ page }) => {
   const createdAt = '2026-11-13T10:00:00.000Z'
   const oldItem = {

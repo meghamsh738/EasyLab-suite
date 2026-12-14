@@ -134,6 +134,41 @@ test('Practice opens beside the current tool and leaves the draft available at a
   expect(await page.getByRole('button', { name: 'Back to tools' }).evaluate(button => button.getBoundingClientRect().right)).toBeLessThanOrEqual(760)
 })
 
+test('Notebook bounds the entry and calendar below the workspace header after a save', async ({ page }) => {
+  await page.evaluate(() => {
+    document.body.innerHTML = `<div id="root" style="overflow:auto">
+      <div class="lab-notebook-app suite-shell" style="min-height:100vh">
+        <div class="app-shell" style="display:flex">
+          <aside class="sidebar" style="min-height:100vh">Calendar</aside>
+          <main class="editor" style="min-height:100vh">
+            <h1>Daily entry</h1><button>Edit</button>
+          </main>
+        </div>
+      </div>
+    </div>`
+  })
+  await page.evaluate(buildModuleShellOverlayScript('labnotebook', 'Lab Notebook', [{ id: 'labnotebook', label: 'Lab Notebook' }]))
+  await page.evaluate(() => {
+    document.documentElement.dataset.easylabWorkspace = 'work'
+    document.documentElement.style.setProperty('--easylab-tool-header-height', '120px')
+  })
+  for (const width of [1440, 1024, 390]) {
+    await page.setViewportSize({ width, height: 840 })
+    const bounds = await page.evaluate(() => {
+      const root = document.querySelector('#root')!
+      root.scrollTop = 90
+      return ['.editor', '.sidebar'].map(selector => {
+        const rect = document.querySelector(selector)!.getBoundingClientRect()
+        return [rect.top, rect.bottom]
+      })
+    })
+    for (const [top, bottom] of bounds) {
+      expect(top).toBeGreaterThanOrEqual(120)
+      expect(bottom).toBeLessThanOrEqual(840)
+    }
+  }
+})
+
 test('qPCR step heading clears both desktop toolbars', async ({ page }) => {
   // Streamlit positions its header inside the scrollable app viewport.
   await page.evaluate(() => {

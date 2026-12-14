@@ -1248,7 +1248,9 @@
 .li-bookmark-open.li-bookmark-selected { border-color: #bbef9560; background: #bbef9513; box-shadow: inset 0 -3px var(--li-leaf); color: var(--li-leaf); }
 .li-bookmark-art { position: absolute; inset: 3px 4px auto; width: auto; height: 65px; display: block; overflow: visible; border-radius: 0; background: transparent; color: inherit; font-size: inherit; }
 .li-original-art { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 3px 3px #001c1a55); transform-origin: 50% 100%; transition: transform .24s cubic-bezier(.15,.75,.22,1.25); }
-.li-bookmark-open:hover .li-original-art, .li-bookmark-open:focus-visible .li-original-art { transform: translateY(-3px) scale(1.035); }
+@media (prefers-reduced-motion: no-preference) {
+  .li-bookmark-open:hover .li-original-art, .li-bookmark-open:focus-visible .li-original-art { transform: translateY(-3px) scale(1.035); }
+}
 .li-bookmark-art img.li-original-art { display: block; inset: 0; width: 100%; height: 100%; }
 .li-bookmark-copy { position: relative; z-index: 1; display: flex; align-items: center; gap: 7px; }
 .li-bookmark-copy strong { color: inherit; font-size: 11px; font-weight: 560; }
