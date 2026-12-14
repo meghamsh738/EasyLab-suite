@@ -33,3 +33,19 @@ html[data-easylab-practicing="labnotebook"] .app-shell .sidebar-entries-section 
   min-height: 44px !important;
   overflow: auto !important;
 }
+
+/* Guided sessions hide the Suite shortcuts. Keep the assay's own steps available. */
+html[data-easylab-practicing="cdna"] .next-app .workflow-nav,
+html[data-easylab-practicing="elisa-analysis"] .next-app .workflow-nav {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+html[data-easylab-practicing]:is([data-easylab-module="cdna"], [data-easylab-module="elisa-analysis"]) .workflow-nav nav {
+  min-width: 0;
+  overflow-x: auto;
+  padding: 5px;
+}
+html[data-easylab-practicing]:is([data-easylab-module="cdna"], [data-easylab-module="elisa-analysis"]) .workflow-nav :is(.nav-note, .workflow-progress) {
+  display: none;
+}

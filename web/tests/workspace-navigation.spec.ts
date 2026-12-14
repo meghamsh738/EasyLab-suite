@@ -155,3 +155,22 @@ test('Inventory lets a keyboard user choose saved names inside the item form', a
     await expect(group.getByRole('button', { name: choice, exact: true })).not.toBeVisible()
   }
 })
+
+test('assay lessons retain interactive steps when the Suite shortcut bar is absent', async ({ page }) => {
+  await page.addStyleTag({ content: 'html[data-easylab-module] .workflow-nav { display: none !important }' })
+  await page.addStyleTag({ path: require.resolve('../../desktop/electron/practice-layout.css') })
+  for (const id of ['cdna', 'elisa-analysis']) {
+    await page.evaluate(id => {
+      document.documentElement.dataset.easylabModule = id
+      delete document.documentElement.dataset.easylabPracticing
+      document.body.innerHTML = '<div class="next-app"><aside class="workflow-nav"><nav><button>Review</button></nav></aside></div>'
+      document.querySelector('button')!.addEventListener('click', event => {
+        (event.currentTarget as HTMLButtonElement).textContent = 'Reviewed'
+      })
+    }, id)
+    await expect(page.locator('.workflow-nav')).toBeHidden()
+    await page.evaluate(id => { document.documentElement.dataset.easylabPracticing = id }, id)
+    await page.getByRole('button', { name: 'Review', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Reviewed' })).toBeVisible()
+  }
+})
