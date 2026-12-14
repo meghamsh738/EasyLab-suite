@@ -1,6 +1,26 @@
 # EasyLab Suite build checkpoints
 
-> Latest development milestone [Ten redesigned workspaces](#ten-redesigned-workspaces).
+> Latest development milestone [Focus workspaces](#focus-workspaces).
+
+## Focus workspaces
+
+**14 December 2026 · Mac 0.3.0-dev.3 · Apple silicon · `e45cb48` · `codex/easylab-next-20261113` · Ready for review**
+
+[Browse all ten tools](../design-review/builds/e45cb48-focus/README.md) · [Local interactive gallery](../design-review/builds/e45cb48-focus/index.html) · [Notebook](../design-review/builds/e45cb48-focus/labnotebook.jpg) · [Planner](../design-review/builds/e45cb48-focus/qpcr-planner.jpg) · [Module versions](../config/suite-modules.json)
+
+The Focus redesign puts daily work under one compact Suite bar. Each tool uses its own controls and layout.
+
+- **Lab Notebook** pairs a searchable entry list and collapsible month with a writing area, workbook, files and entry details.
+- **qPCR Planner** separates samples, targets, plate map, master mix and export. You can inspect wells with the arrow keys and review assignments in a table.
+- **cDNA Calculator** opens a sample inspector alongside the worksheet. **ELISA Analysis** places the curve and standards together. **qPCR Analysis** connects the selected sample in a chart to its technical wells.
+- **Animal Pairing** shows group rosters and locks. **Breeding Pair Selector** compares candidate records and parent IDs. **Y-Maze Randomizer** pairs a day timeline with a diagram for the selected animal.
+- **Gel Labeler** adds zoom, fit and annotation undo. **Lab Inventory** shows selected stock and its history, with editable sheets for categories and rooms.
+
+### Verification
+
+- 38 desktop tests, 49 browser tests, ten guided lessons, 20 launch routes and 54 mouse and keyboard shortcut checks passed.
+- The installed copy was checked with fictional examples in disposable profiles. Notebook saved and reopened a dated entry. Planner retained all 16 sample IDs and their groups and responded to keyboard navigation between wells. The stock list and spreadsheet shared one balance. The Gel Labeler test used a credited public photograph.
+- The local Mac build uses an ad hoc signature and has no Apple notarization. File choices were simulated in the background. Live cloud accounts and real lab records were outside these checks. The separate stable app stayed on 0.2.1.
 
 ## Ten redesigned workspaces
 

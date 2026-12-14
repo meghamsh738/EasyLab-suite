@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EasyLab Next · Focus</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#151f39;background:#f6f7fa;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif}header,main{max-width:1850px;margin:auto}header{display:flex;align-items:center;gap:12px;padding:18px 26px;background:white;border-bottom:1px solid #dfe3ec}header strong{font-size:19px;letter-spacing:-.7px}header b{font-weight:500;color:#164bff}header small{color:#57637a;margin-left:auto}button,a{color:inherit;font:inherit;cursor:pointer}button{border:0;background:none;text-align:left;border-radius:8px;padding:9px 12px;font-weight:500}a{color:#1745bd;text-decoration:none}a:hover{text-decoration:underline}button:hover{background:#e8ebf3}button[aria-pressed=true]{color:#123ec5;background:#dfe7ff;font-weight:600}button:focus-visible,a:focus-visible{outline:2px solid #1548f1;outline-offset:2px}main{display:grid;grid-template-columns:224px minmax(0,1fr);gap:30px;padding:25px}nav{display:flex;flex-direction:column;gap:3px}aside small{display:block;color:#596780;margin:6px 12px 14px;font-weight:600}aside a{display:block;margin:14px 12px;font-size:14px}hr{border:none;border-top:1px solid #dce1ec;margin:18px 0}.tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}h1{font-size:25px;line-height:1.25;margin:0 0 4px;letter-spacing:-.8px}p{margin:0;color:#52617d}.switch{display:flex;gap:2px;margin-left:auto;padding:3px;border:1px solid #d5dbe8;border-radius:11px;background:white}.switch button{padding:7px 12px;font-size:14px}figure{margin:0}figure a{display:block}figure img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid #d5dbea;box-shadow:0 3px 14px #26375d0b;cursor:zoom-in}footer{display:flex;gap:18px;align-items:center;margin-top:12px;font-size:13px;color:#516075}footer button:last-child{margin-left:auto}#credit{font-size:13px;margin:12px 0}#credit a{display:inline} @media(max-width:850px){main{grid-template-columns:minmax(0,1fr);gap:15px;padding:15px}main>*{min-width:0}header{padding:14px}aside small,hr{display:none}aside a{display:inline-block;margin:10px 12px 2px 6px}nav{overflow:auto;flex-direction:row;max-width:100%;padding:3px}nav button{white-space:nowrap}h1{font-size:22px}.switch{margin-left:0}footer{gap:4px;flex-wrap:wrap;font-size:14px}footer button{padding-inline:6px}header small{font-size:11px}}
+</style></head>
+<body><header><strong>EasyLab <b>Next</b></strong><span>Focus</span><small>Mac 0.3.0-dev.3 · e45cb48</small></header>
+<main><aside><small>10 workspaces</small><nav aria-label="Choose a tool"></nav><hr><a href="library.jpg">Tool library ↗</a><a href="lessons.jpg">Practice lessons ↗</a><a href="sheet.jpg">Inventory sheet ↗</a></aside>
+<section><div class="tools"><div aria-live="polite"><h1></h1><p id="subtitle"></p></div><div class="switch" role="group" aria-label="View"><button id="work">Workspace</button><button id="home">Start screen</button></div></div>
+<figure><a id="open" target="_blank" rel="noopener"><img alt=""></a></figure><footer><button id="prev">← Previous</button><span id="current"></span><a id="full">Full size ↗</a><button id="next">Next →</button></footer>
+<p id="credit" hidden>Public gel by <a href="https://commons.wikimedia.org/wiki/File:GelDoc_DNA_gel_electrophoresis_photograph_stained_with_ethidium_bromide_07.jpg">Sgroey</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Labels are examples only.</p>
+</section></main>
+<script>
+const data=[["labnotebook", "Lab Notebook", "Write and reopen a dated entry"], ["qpcr-planner", "qPCR Planner", "Move between assigned wells with the arrow keys"], ["cdna", "cDNA Calculator", "Review a fictional sample list"], ["qpcr-analysis", "qPCR Analysis", "Inspect a chart and its source data"], ["elisa-analysis", "ELISA Analysis", "Inspect a standard before reviewing a fit"], ["animal-pairing", "Animal Pairing", "Review a group assignment"], ["breeding", "Breeding Pair Selector", "Compare candidate pairs"], ["ymaze", "Y-Maze Randomizer", "Check a schedule by day"], ["gel-labeler", "Gel Labeler", "Position a label and its pointer separately"], ["lab-inventory", "Lab Inventory", "Review the stock and movement history of a selected item"]],el=s=>document.querySelector(s)
+let index=Math.max(0,data.findIndex(t=>t[0]===location.hash.slice(1))),home=false
+data.forEach(([,name],i)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>show(i);el('nav').append(b)})
+function show(i){
+ index=(i+data.length)%data.length
+ const [id,name,desc]=data[index],file=id+(home?'-home':'')+'.jpg'
+ el('h1').textContent=name;el('#subtitle').textContent=home?'Start screen':desc;el('img').alt=name+' · '+el('#subtitle').textContent
+ el('img').src=file;el('#open').href=file;el('#full').href=file;el('#credit').hidden=id!=='gel-labeler'
+ el('#current').textContent=(index+1)+' / '+data.length
+ el('#home').setAttribute('aria-pressed',String(home));el('#work').setAttribute('aria-pressed',String(!home))
+ document.querySelectorAll('nav button').forEach((b,j)=>b.setAttribute('aria-pressed',String(index===j)))
+ if(innerWidth<=850)el('nav button[aria-pressed=true]').scrollIntoView({block:'nearest',inline:'nearest'})
+}
+el('#home').onclick=()=>{home=true;show(index)};el('#work').onclick=()=>{home=false;show(index)}
+el('#prev').onclick=()=>show(index-1);el('#next').onclick=()=>show(index+1)
+addEventListener('keydown',e=>{if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();show(index+(e.key==='ArrowRight'?1:-1))}})
+show(index)
+</script></body></html>
