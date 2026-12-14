@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import './LabInventory.css'
 import { ItemIllustration, ShortcutIllustration } from './StockIllustrations'
-import inventoryIcon from '../../assets/module-icons/inventory.svg'
 import easyLabFlask from '../../assets/ui/easylab-flask.svg'
 import {
   BACKUP_FORMAT,
@@ -70,6 +69,14 @@ type PracticeDownloadAPI = {
 
 const EMPTY_SNAPSHOT: InventorySnapshot = createDefaultSnapshot()
 const PRACTICE_PBS_ID = 'practice-pbs-1x'
+const filterPaths: Record<FilterKey, string> = {
+  all: 'M12 2 2 7v10l10 5 10-5V7L12 2Zm0 10L2 7m10 5L22 7M12 12v10',
+  low: 'M12 3 2 21h20L12 3Zm0 6v5m0 3v.5',
+  expiring: 'M4 5h16v16H4zM4 10h16M8 3v4m8-4v4',
+  expired: 'M12 21a9 9 0 1 0 0-18 9 9 0 1 0 0 18ZM12 7v5l4 2',
+  archived: 'M3 4h18v4H3zM5 8v12h14V8m-9 5h4',
+}
+
 const FILTERS: Array<{ key: FilterKey; label: string }> = [
   { key: 'all', label: 'All items' },
   { key: 'low', label: 'Low stock' },
@@ -635,6 +642,9 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
     expiring: activeItems.filter(isExpiring).length,
   }), [activeItems])
 
+  const shelf = selectedBookmark
+    ? (selectedBookmark.kind === 'category' ? snapshot.categories : snapshot.rooms).find(entry => entry.id === selectedBookmark.id)
+    : undefined
   const visibleItems = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase()
     return snapshot.items
@@ -728,7 +738,9 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
   }
 
   function openNewItem(): void {
-    setDraft(makeDraft(null))
+    const draft = makeDraft(null)
+    if (shelf && selectedBookmark) draft[selectedBookmark.kind] = shelf.name
+    setDraft(draft)
     setFormError('')
     setDialog({ type: 'item', item: null })
   }
@@ -1171,10 +1183,10 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
   const homeRooms = snapshot.rooms.filter(matchShortcut)
   const displayedHistory = showAllHistory ? snapshot.history : snapshot.history.slice(0, 8)
 
-  function renderBookmarks(kind: SelectedBookmark['kind'], bookmarks: InventoryBookmark[], compact: boolean): ReactNode {
+  function renderBookmarks(kind: SelectedBookmark['kind'], bookmarks: InventoryBookmark[]): ReactNode {
     return sortedBookmarks(bookmarks).map(bookmark => {
       const count = activeItems.filter(item => (kind === 'category' ? item.category : item.room).toLocaleLowerCase() === bookmark.name.toLocaleLowerCase()).length
-      return <div key={bookmark.id} className={`li-bookmark ${compact ? 'li-bookmark-compact' : ''}`}>
+      return <div key={bookmark.id} className="li-bookmark">
         <button
           type="button"
           className={`li-bookmark-open ${selectedBookmark?.kind === kind && selectedBookmark.id === bookmark.id ? 'li-bookmark-selected' : ''}`}
@@ -1201,51 +1213,32 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
 
   return (
     <main className="lab-inventory" data-practice-mode={practice ? 'true' : undefined}>
-      <div className="li-chrome">
-        <div className="li-topline">
-          <span className="li-wordmark"><img src={easyLabFlask} alt="" /><span>EasyLab <small>Next</small></span></span>
-          <div className="li-topline-right">
-            <span className={`li-local-label ${practice ? 'li-practice-label' : ''}`} role={storageStatus === 'saving' ? 'status' : undefined} aria-live={storageStatus === 'saving' ? 'polite' : undefined}><span className="li-local-dot" />{practice ? 'Practice data · not saved' : storageStatus === 'saving' ? 'Saving changes…' : storageStatus === 'ready' ? 'Saved on this device' : storageStatus === 'loading' ? 'Checking device storage' : storageStatus === 'conflict' ? 'Newer data found' : 'Local data needs attention'}</span>
-            <button type="button" className="li-back" onClick={() => void leaveInventory()} aria-label="Back to tools">
-              <span aria-hidden="true">←</span> Back to tools
-            </button>
-          </div>
-        </div>
-
-        <header className="li-header">
-          <div className="li-title-block">
-            <img className="li-tool-icon" src={inventoryIcon} alt="" width="52" height="52" />
-            <div>
-              <p className="li-module-kicker">STOCKROOM</p>
-              <h1>Lab Inventory</h1>
-              <p className="li-lede">Find, update, and export your lab stock from one place.</p>
-            </div>
-          </div>
+      <header className="li-chrome">
+        <button className="li-wordmark" onClick={() => void leaveInventory()} type="button" aria-label="Back to tools" title="Back to tools"><img src={easyLabFlask} alt="" /><span>EasyLab</span></button>
+        <h1>Lab Inventory</h1>
+        <span className={`li-local-label ${practice ? 'li-practice-label' : ''}`} data-saved={!practice && storageStatus === 'ready' ? '' : undefined} role={storageStatus === 'saving' ? 'status' : undefined} aria-live={storageStatus === 'saving' ? 'polite' : undefined}><span className="li-local-dot" />{practice ? 'Practice data · not saved' : storageStatus === 'saving' ? 'Saving changes…' : storageStatus === 'ready' ? 'Saved on this device' : storageStatus === 'loading' ? 'Checking device storage' : storageStatus === 'conflict' ? 'Newer data found' : 'Local data needs attention'}</span>
           <div className="li-header-actions">
           {!practice && <>
-            {onStartPractice && <button className="li-button li-button-subtle" type="button" data-practice-anchor="inventory-start-practice" onClick={onStartPractice}>Try practice lesson</button>}
+            {onStartPractice && <button className="li-button li-button-subtle" type="button" data-practice-anchor="inventory-start-practice" onClick={onStartPractice} aria-label="Try practice lesson">Practice</button>}
             <input ref={fileInputRef} className="li-hidden-input" type="file" accept="application/json,.json" aria-label="Choose a Lab Inventory backup" onChange={event => void readImportFile(event.currentTarget.files?.[0])} />
-            <button className="li-button li-button-subtle" type="button" data-testid="inventory-import" disabled={storageStatus === 'loading' || storageStatus === 'read-error' || storageStatus === 'write-error' || storageStatus === 'conflict'} onClick={() => fileInputRef.current?.click()}>
-              <svg aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M8 10V2m-3 3 3-3 3 3M3 9.5v3h10v-3" /></svg> Import backup
+            <button className="li-button li-button-subtle" type="button" data-testid="inventory-import" aria-label="Import backup" title="Import backup" disabled={storageStatus === 'loading' || storageStatus === 'read-error' || storageStatus === 'write-error' || storageStatus === 'conflict'} onClick={() => fileInputRef.current?.click()}>
+              <svg aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M8 10V2m-3 3 3-3 3 3M3 9.5v3h10v-3" /></svg><span>Import</span>
             </button>
           </>}
-          <button className="li-button li-button-subtle" type="button" data-testid="inventory-export-json" data-practice-anchor={practice ? 'inventory-export-backup' : undefined} onClick={() => void exportJson()} disabled={storageStatus !== 'ready' || snapshot.items.length === 0}>
-            <svg aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M8 2v8m-3-3 3 3 3-3M3 12.5h10" /></svg> Back up inventory
+          <button className="li-button li-button-subtle" type="button" data-testid="inventory-export-json" aria-label="Back up inventory" title="Back up inventory" data-practice-anchor={practice ? 'inventory-export-backup' : undefined} onClick={() => void exportJson()} disabled={storageStatus !== 'ready' || snapshot.items.length === 0}>
+            <svg aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M8 2v8m-3-3 3 3 3-3M3 12.5h10" /></svg><span>Back up</span>
           </button>
-          {!practice && <button className="li-button li-button-primary" type="button" data-testid="inventory-export-xlsx" onClick={exportExcel} disabled={storageStatus !== 'ready' || visibleItems.length === 0}>
-            <svg aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M2 2.5h12v11H2zM5 5l6 6m0-6-6 6M2 6h12M6 2.5v3.5m4-3.5v3.5" /></svg> Export Excel
+          {!practice && <button className="li-button li-button-subtle" type="button" data-testid="inventory-export-xlsx" aria-label="Export Excel" title="Export Excel" onClick={exportExcel} disabled={storageStatus !== 'ready' || visibleItems.length === 0}>
+            <svg aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M2 2.5h12v11H2zM5 5l6 6m0-6-6 6M2 6h12M6 2.5v3.5m4-3.5v3.5" /></svg><span>Excel</span>
           </button>}
-          <button className="li-button li-button-subtle" type="button" data-testid="inventory-export-csv" onClick={exportCsv} disabled={storageStatus !== 'ready' || visibleItems.length === 0}>
-            <svg aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M3 1.5h6l4 4v9H3v-13Z"/><path d="M9 1.5v4h4m-7 3h4m-4 2h4m-4 2h3"/></svg> Export CSV
+          <button className="li-button li-button-subtle" type="button" data-testid="inventory-export-csv" aria-label="Export CSV" title="Export CSV" onClick={exportCsv} disabled={storageStatus !== 'ready' || visibleItems.length === 0}>
+            <svg aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M3 1.5h6l4 4v9H3v-13Z"/><path d="M9 1.5v4h4m-7 3h4m-4 2h4m-4 2h3"/></svg><span>CSV</span>
           </button>
-          {!practice && <button className="li-button li-button-subtle" type="button" data-testid="inventory-manage-shortcuts" onClick={openManageShortcuts} disabled={storageStatus !== 'ready'}>Manage shortcuts</button>}
-          {!practice && <button className="li-button li-button-subtle" type="button" data-testid="inventory-toggle-sheet" aria-pressed={view === 'sheet'} onClick={() => { setSelectedBookmark(null); setView(view === 'sheet' ? 'cards' : 'sheet'); setFilter('all'); setQuery('') }}>{view === 'sheet' ? 'Back to cards' : 'Stock sheet'}</button>}
           <button className="li-button li-button-primary" type="button" onClick={openNewItem} disabled={storageStatus !== 'ready'} data-testid="inventory-add">
             <svg aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M8 3v10M3 8h10" /></svg> Add item
           </button>
           </div>
-        </header>
-      </div>
+      </header>
 
       {practice && <div className="li-practice-banner" role="status"><strong>Practice mode</strong><span>Fictional sample only. Nothing is read from or saved to your regular inventory.</span></div>}
 
@@ -1269,27 +1262,8 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
       {importError && <div className="li-message li-message-error" role="alert"><p>{importError}</p><button type="button" aria-label="Dismiss import error" onClick={() => setImportError('')}>×</button></div>}
 
       {storageStatus === 'ready' && <>
-        {!practice && view === 'cards' && <section className="li-shortcut-home" aria-labelledby="li-shortcut-home-title">
-          <div className="li-shortcut-home-heading"><div><p className="li-eyebrow">YOUR LAB</p><h2 id="li-shortcut-home-title" aria-label="Start with a category or room">Your shelves</h2></div>
-            <label className="li-search li-shelf-search"><span aria-hidden="true">⌕</span><input type="search" aria-label="Find a category or room" placeholder="Find a category or room" value={shortcutQuery} onChange={event => setShortcutQuery(event.currentTarget.value)} /></label>
-          </div>
-          {(homeCategories.length > 0 || homeRooms.length > 0) && <div className="li-shelf-strip" aria-label="Lab categories and rooms">
-            {homeCategories.length > 0 && renderBookmarks('category', homeCategories, false)}
-            {homeCategories.length > 0 && homeRooms.length > 0 && <span className="li-shelf-separator" aria-hidden="true" />}
-            {homeRooms.length > 0 && renderBookmarks('room', homeRooms, false)}
-          </div>}
-          {!homeCategories.length && !homeRooms.length && <p role="status">No matching categories or rooms.</p>}
-        </section>}
-        {!practice && view === 'sheet' && <section className="li-shortcut-working" aria-label="Inventory shortcuts">
-          <div className="li-shortcut-working-heading"><strong>Jump to</strong><div><button type="button" className="li-text-button" onClick={openInventoryHome}>Inventory home</button><button type="button" className="li-text-button" onClick={openManageShortcuts}>Manage shortcuts</button></div></div>
-          <div className="li-shortcut-scroll">{renderBookmarks('category', snapshot.categories, true)}<span aria-hidden="true" className="li-shortcut-divider" />{renderBookmarks('room', snapshot.rooms, true)}</div>
-        </section>}
         <div className={`li-workspace-grid ${view === 'sheet' ? 'li-workspace-sheet' : ''}`}>
-        <section className="li-inventory-panel" aria-labelledby="li-list-title">
-          <div className="li-panel-heading">
-            <div><p className="li-eyebrow">{view === 'sheet' ? 'WORKING STOCK' : 'INVENTORY'}</p><h2 id="li-list-title">{selectedBookmark ? (selectedBookmark.kind === 'category' ? snapshot.categories : snapshot.rooms).find(value => value.id === selectedBookmark.id)?.name : view === 'sheet' ? 'All stock' : 'Your supplies'}</h2><p>{view === 'sheet' ? 'Search and edit cells with your keyboard. Changes save on this device.' : 'Search by item, lot, room, location, supplier, or note.'}</p></div>
-            <label className="li-search"><span aria-hidden="true">⌕</span><input type="search" value={query} onChange={event => setQuery(event.currentTarget.value)} placeholder="Search inventory" aria-label="Search inventory" /></label>
-          </div>
+        <nav className="li-shelves" aria-label="Inventory shortcuts">
           <div className="li-filter-row" role="group" aria-label="Filter inventory">
             {FILTERS.map(option => {
               const count = option.key === 'all' ? stats.total
@@ -1297,9 +1271,35 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
                   : option.key === 'expired' ? stats.expired
                     : option.key === 'expiring' ? stats.expiring
                       : snapshot.items.filter(item => item.archived).length
-              return <button key={option.key} type="button" data-practice-anchor={practice && option.key === 'low' ? 'inventory-low-filter' : undefined} aria-pressed={filter === option.key} onClick={() => setFilter(option.key)}>{option.label}<span>{count}</span></button>
+              return <button key={option.key} type="button" data-practice-anchor={practice && option.key === 'low' ? 'inventory-low-filter' : undefined} aria-pressed={!selectedBookmark && filter === option.key} onClick={() => { setSelectedBookmark(null); setFilter(option.key); setQuery(''); setSheetMessage('') }}>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d={filterPaths[option.key]} /></svg>{option.label}<span>{count}</span></button>
             })}
           </div>
+
+          {!practice && <>
+            <h2 className="li-visually-hidden" id="li-shortcut-home-title">Start with a category or room</h2>
+            <label className="li-search li-shelf-search"><span aria-hidden="true" /><input type="search" aria-label="Find a category or room" placeholder="Find a shelf" value={shortcutQuery} onChange={event => setShortcutQuery(event.currentTarget.value)} /></label>
+            <div className="li-shelf-strip">
+              {homeCategories.length > 0 && <section><h3>Categories</h3>{renderBookmarks('category', homeCategories)}</section>}
+              {homeRooms.length > 0 && <section><h3>Rooms</h3>{renderBookmarks('room', homeRooms)}</section>}
+              {!homeCategories.length && !homeRooms.length && <p role="status">No matching categories or rooms.</p>}
+            </div>
+            <button className="li-configure" type="button" data-testid="inventory-manage-shortcuts" onClick={openManageShortcuts}>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h4m4 0h8M4 12h10m4 0h2M4 18h3m4 0h9M8 4h4v4H8zM14 10h4v4h-4zM7 16h4v4H7z" /></svg>
+              Manage shortcuts
+            </button>
+          </>}
+        </nav>
+        <section className="li-inventory-panel" aria-labelledby="li-list-title">
+          <div className="li-panel-heading">
+            <h2 id="li-list-title">{shelf?.name ?? (filter === 'all' ? 'All stock' : FILTERS.find(option => option.key === filter)?.label)}</h2>
+            {!practice && <div className="li-view-switch" role="group" aria-label="Stock view">
+              {view === 'sheet' && <button type="button" className="li-text-button" onClick={openInventoryHome}>Inventory home</button>}
+              <button type="button" title="Item list" aria-label="Item list" aria-pressed={view === 'cards'} onClick={() => setView('cards')}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h1m4 0h11M4 12h1m4 0h11M4 19h1m4 0h11" /></svg></button>
+              <button type="button" title="Edit stock sheet" aria-label="Stock sheet" data-testid="inventory-toggle-sheet" aria-pressed={view === 'sheet'} onClick={() => setView('sheet')}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 9h18M3 14h18M9 4v16M15 4v16" /></svg></button>
+            </div>}
+          </div>
+          <label className="li-search"><span aria-hidden="true" /><input type="search" value={query} onChange={event => setQuery(event.currentTarget.value)} placeholder="Find an item, lot or location" aria-label="Search inventory" /></label>
 
           {view === 'sheet' && !practice ? <>
             {sheetMessage && <div className="li-sheet-message" role="alert">{sheetMessage}<button type="button" aria-label="Dismiss spreadsheet message" onClick={() => setSheetMessage('')}>×</button></div>}
@@ -1325,7 +1325,7 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
                   </div></td>
                 </tr>)}</tbody>
               </table>
-              {visibleItems.length === 0 && <div className="li-empty li-sheet-empty"><span className="li-empty-icon" aria-hidden="true">▤</span><h3>{query ? 'No matching items' : selectedBookmark ? 'This shelf is ready for stock' : 'Your stock sheet is empty'}</h3><p>{query ? 'Try another item name, room, supplier, or lot.' : 'Add an item here, then filter it by category or room any time.'}</p><button type="button" className="li-button li-button-primary" onClick={openNewItem}>Add item</button></div>}
+              {visibleItems.length === 0 && <div className="li-empty li-sheet-empty"><span className="li-empty-icon" aria-hidden="true"><ShortcutIllustration icon={shelf?.icon ?? 'shelf'} kind={selectedBookmark?.kind ?? 'category'} /></span><h3>{query ? 'No matching items' : selectedBookmark ? 'This shelf is ready for stock' : 'Your stock sheet is empty'}</h3><p>{query ? 'Try another item name, room, supplier, or lot.' : 'Add an item here, then filter it by category or room any time.'}</p><button type="button" className="li-button li-button-primary" onClick={openNewItem}>Add to this shelf</button></div>}
             </div>
             <div className="li-list-footer">Showing {visibleItems.length} {visibleItems.length === 1 ? 'item' : 'items'} · Inline edits save when you press Enter, Tab, or leave a cell.</div>
           </> : <div className="li-item-list" aria-live="polite">
@@ -1334,8 +1334,8 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
               <span className="li-col-optional">Expiry</span><span className="li-col-optional">Status</span>
             </div>}
             {visibleItems.length === 0 ? <div className="li-empty">
-              <span className="li-empty-icon" aria-hidden="true">▤</span>
-              <h3>{query ? 'No matching items' : filter === 'archived' ? 'No archived items' : filter === 'all' ? 'Your inventory starts here' : 'Nothing to review'}</h3>
+              <span className="li-empty-icon" aria-hidden="true"><ShortcutIllustration icon={shelf?.icon ?? 'shelf'} kind={selectedBookmark?.kind ?? 'category'} /></span>
+              <h3>{query ? 'No matching items' : filter === 'archived' ? 'No archived items' : filter === 'all' ? (shelf ? 'No items on this shelf' : 'Your inventory starts here') : 'Nothing to review'}</h3>
               <p>{query ? 'Try a different name, lot, or location.' : filter === 'all' ? 'Add the reagents and supplies your lab uses.' : 'There are no items in this group right now.'}</p>
               {filter === 'all' && !query && <button type="button" className="li-button li-button-primary" onClick={openNewItem}>Add your first item</button>}
             </div> : visibleItems.map(item => <InventoryRow
@@ -1358,8 +1358,8 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
         {view === 'cards' && selectedItem && <aside className="li-item-inspector" aria-label={`Selected item: ${selectedItem.name}`} data-testid="inventory-item-inspector">
           <div className="li-inspector-specimen">
             <div className="li-specimen-art"><ItemIllustration item={selectedItem} /></div>
-            <div className="li-specimen-copy"><span className="li-specimen-lot">{selectedItem.lot ? `LOT ${selectedItem.lot}` : 'ITEM DETAILS'}</span><h2>{selectedItem.name}</h2><p><span aria-hidden="true">⌖</span> {selectedItem.room} · {selectedItem.location}</p></div>
-            <button type="button" className="li-inspector-edit" aria-label={`Edit selected item: ${selectedItem.name}`} title="Edit item" onClick={() => openEditItem(selectedItem)} disabled={storageStatus !== 'ready'}>↗</button>
+            <div className="li-specimen-copy"><span className="li-specimen-lot">{selectedItem.lot ? `${selectedItem.category} · ${selectedItem.lot}` : selectedItem.category}</span><h2>{selectedItem.name}</h2><p><span aria-hidden="true">⌖</span> {selectedItem.room} · {selectedItem.location}</p></div>
+            <button type="button" className="li-inspector-edit" aria-label={`Edit selected item: ${selectedItem.name}`} title="Edit item" onClick={() => openEditItem(selectedItem)} disabled={storageStatus !== 'ready'}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 16 13-13 4 4L8 20l-5 1zM14 6l4 4" /></svg></button>
           </div>
           <form className="li-adjust-panel" onSubmit={event => void applyInlineAdjustment(event)}>
             <div className="li-balance-line"><div><span className="li-adjust-caption">In stock</span><strong className="li-adjust-amount">{formatQuantity(selectedItem.amount)} <small>{selectedItem.unit}</small></strong></div><span className={`li-inspector-status ${selectedItem.archived ? 'is-archived' : isExpired(selectedItem) ? 'is-alert' : isLow(selectedItem) || isExpiring(selectedItem) ? 'is-warn' : 'is-good'}`}>{selectedItem.archived ? 'Archived' : isExpired(selectedItem) ? 'Expired' : isLow(selectedItem) ? 'Low stock' : isExpiring(selectedItem) ? 'Expiring soon' : 'In range'}</span></div>
@@ -1378,6 +1378,7 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
         </aside>}
         </div>
 
+        <details className="li-audit"><summary>Stock summary and full history</summary>
         <section className="li-stat-grid" aria-label="Inventory summary">
           <div className="li-stat"><span>Active items</span><strong>{stats.total}</strong><small>Across all locations</small></div>
           <div className={`li-stat ${stats.low > 0 ? 'li-stat-warn' : ''}`}><span>Low stock</span><strong>{stats.low}</strong><small>At or below reorder point</small></div>
@@ -1396,6 +1397,7 @@ export default function LabInventory({ onBack, onStartPractice, practice = false
             </li>)}
           </ol>}
         </section>
+        </details>
       </>}
 
       <dialog ref={modalRef} className="li-dialog" aria-labelledby="li-dialog-title" data-testid="inventory-dialog" onCancel={event => { event.preventDefault(); setDialog(null) }} onClick={event => { if (event.target === event.currentTarget) setDialog(null) }}>

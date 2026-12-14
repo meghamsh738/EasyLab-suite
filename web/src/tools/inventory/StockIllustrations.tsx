@@ -10,6 +10,8 @@ import stockAqua from './art/stock-aqua.svg'
 import stockBoxCoral from './art/stock-box-coral.svg'
 import stockBoxMint from './art/stock-box-mint.svg'
 import stockPowderJar from './art/stock-powder-jar.svg'
+import stockTape from './art/stock-tape.svg'
+import stockSlides from './art/stock-slides.svg'
 import stockRose from './art/stock-rose.svg'
 
 type BookmarkKind = 'category' | 'room'
@@ -52,6 +54,9 @@ export function ItemIllustration({ item }: ItemIllustrationProps) {
   const isBiologic = /antibod|protein|serum|enzyme|biologic/.test(category)
   const isCold = /cold|freezer|fridge|refrigerat/.test(room)
 
+  if (/\btape\b/i.test(item.name)) return <SvgArtwork src={stockTape} />
+  if (/\bslides?\b/i.test(item.name)) return <SvgArtwork src={stockSlides} />
+  if (/\bwater\b/i.test(item.name)) return <SvgArtwork src={stockAqua} />
   if (isSupply) return <SvgArtwork src={variant ? stockBoxCoral : stockBoxMint} />
   if (isPowder) return <SvgArtwork src={stockPowderJar} />
   if (isBiologic || isCold) return <SvgArtwork src={variant ? stockRose : stockAqua} />
