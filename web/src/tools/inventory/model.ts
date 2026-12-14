@@ -8,6 +8,7 @@ export const MAX_EVENTS = 25_000
 export type EventAction = 'created' | 'edited' | 'received' | 'used' | 'archived' | 'restored' | 'imported'
 
 export type InventoryItem = {
+  photoId?: string
   id: string
   name: string
   category: string
@@ -142,9 +143,13 @@ function validateItem(value: unknown, index: number, version: number): Inventory
   if (!Number.isFinite(Date.parse(createdAt))) throw new Error(`Item ${index + 1} has an invalid creation date.`)
   if (!Number.isFinite(Date.parse(updatedAt))) throw new Error(`Item ${index + 1} has an invalid update date.`)
   validateSdsUrl(sdsUrl, index)
+  if (value.photoId !== undefined && (version !== 3 || typeof value.photoId !== 'string' || !/^[a-z0-9-]{12,64}$/i.test(value.photoId))) {
+    throw new Error(`Item ${index + 1} has an invalid photo reference.`)
+  }
 
   return {
     id, name, category, room, location, lot, catalogNumber, casNumber, supplier, sdsUrl, unit,
+    ...(typeof value.photoId === 'string' ? { photoId: value.photoId } : {}),
     amount: value.amount,
     reorderPoint: value.reorderPoint,
     expiry,
@@ -230,7 +235,7 @@ export function createDefaultSnapshot(items: InventoryItem[] = [], history: Inve
 }
 
 export function parseSnapshot(value: unknown): InventorySnapshot {
-  if (!isRecord(value) || value.format !== BACKUP_FORMAT || (value.version !== 1 && value.version !== BACKUP_VERSION)) {
+  if (!isRecord(value) || value.format !== BACKUP_FORMAT || (value.version !== 1 && value.version !== BACKUP_VERSION && value.version !== 3)) {
     throw new Error('This file is not a supported Lab Inventory backup.')
   }
   const version = value.version
@@ -260,8 +265,13 @@ export function parseSnapshot(value: unknown): InventorySnapshot {
   }
 }
 
+// Keep photo-free stock compatible with existing version 2 backups.
+export function snapshotVersion(snapshot: InventorySnapshot) {
+  return snapshot.items.some(item => item.photoId) ? 3 : BACKUP_VERSION
+}
+
 export function serializeSnapshot(snapshot: InventorySnapshot): string {
-  return JSON.stringify({ format: BACKUP_FORMAT, version: BACKUP_VERSION, ...snapshot })
+  return JSON.stringify({ format: BACKUP_FORMAT, version: snapshotVersion(snapshot), ...snapshot })
 }
 
 export function makeEvent(
