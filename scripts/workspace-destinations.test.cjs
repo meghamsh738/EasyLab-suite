@@ -312,6 +312,32 @@ test('breeding candidate prerequisite routes to parent records without starting 
   assert.deepEqual([exampleToggle.clicked, process.clicked, exportButton.clicked, lock.clicked], [0, 0, 0, 0])
 })
 
+test('breeding shortcut distinguishes loaded records from a completed review', async () => {
+  const panel = element('Compare records')
+  const process = element('Review selection')
+  const dom = {
+    body: element('Loaded breeders: 4'),
+    querySelectorAll(selector) {
+      if (selector === '[data-testid="breeding-results-panel"]') return [panel]
+      if (selector === '[data-testid="process-btn"]') return [process]
+      return []
+    },
+  }
+  const window = { getComputedStyle: () => ({ display: 'block', visibility: 'visible' }) }
+  const open = browserFunction(openWorkspaceDestination, { document: dom, window })
+  const before = await open('breeding', 'candidates')
+  assert.match(before.message, /create candidates/)
+  assert.equal(process.focused, 1)
+  panel.querySelector = selector => selector.includes('.pair-review-layout') ? element('Candidate pairs') : null
+  const after = await open('breeding', 'candidates')
+  assert.equal(after.ok, true)
+  assert.equal(after.activeId, 'candidates')
+  assert.equal(after.message, undefined)
+  assert.equal(panel.focused, 1)
+  assert.equal(process.focused, 1)
+  assert.equal(process.clicked, 0)
+})
+
 test('Y-maze review shortcut focuses its prerequisite and never locks a schedule', async () => {
   const animals = element('Animal roster')
   animals.value = 'A01'

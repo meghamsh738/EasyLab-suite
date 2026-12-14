@@ -382,7 +382,7 @@ async function openWorkspaceDestination(moduleId, actionId) {
           || target;
         activeId = 'parents';
         message = 'Load parent records before reviewing breeding candidates.';
-      } else if (target && !/Pairs that can produce|Review candidates/i.test(textOf(target))) {
+      } else if (target && !target.querySelector('.pair-review-layout, .review-assumptions')) {
         target = findVisible('[data-testid="process-btn"]') || target;
         message = 'Review the target conditions and run the pairing step to create candidates.';
       }
