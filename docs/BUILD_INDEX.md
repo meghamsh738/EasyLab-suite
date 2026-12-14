@@ -1,6 +1,24 @@
 # EasyLab Suite build checkpoints
 
-> Latest development milestone [Focus workspaces](#focus-workspaces).
+> Latest development milestone [Photos and visual workspaces](#photos-and-visual-workspaces).
+
+## Photos and visual workspaces
+
+**14 December 2026 · Mac 0.3.0-dev.4 · Apple silicon · `5bc5161` · `codex/easylab-next-20261113`**
+
+[All ten workspaces](../design-review/builds/5bc5161-visual/README.md) · [Local gallery](../design-review/builds/5bc5161-visual/index.html) · [Stock photo](../design-review/builds/5bc5161-visual/inventory-photo.jpg) · [qPCR graph](../design-review/builds/5bc5161-visual/qpcr-analysis.jpg) · [Group board](../design-review/builds/5bc5161-visual/animal-pairing.jpg) · [Parent records](../design-review/builds/5bc5161-visual/breeding.jpg)
+
+- **Lab Inventory** stores one optional photo per stock record. In Chemicals, click the plus on a thumbnail or use Edit, choose or drop a JPEG, PNG or WebP up to 20 MB, then save. Select the thumbnail for a larger view, zoom or press Escape. The same picture appears in the item's room. A resized copy stays on this device and travels in the JSON backup. Excel and CSV contain the stock fields only.
+- **Lab Notebook** shows dated entries with thumbnails and puts attached images beside observations. Open the image for a larger view. **cDNA Calculator** brings the sample table, status and row corrections together.
+- **qPCR Analysis** keeps the sample dots above the summary marks, outlines selections in the original group colour and separates Plot, Data and Statistics. **ELISA Analysis** connects the larger curve to the selected standard and puts residuals in an expandable panel.
+- **Animal Pairing** adds a group board with individual mice, sex counts, capacity indicators and assignment locks. **Breeding Pair Selector** adds a searchable candidate list and paired parent diagrams. Mouse illustrations identify the comparison sides. Parent IDs come from the records and missing IDs stay unknown.
+
+### Mac checks
+
+- 40 desktop tests, 52 browser tests, 65 qPCR module tests, ten guided lessons, 20 launch routes and 54 mouse and keyboard shortcut checks passed.
+- The installed copy opened an inventory photo from the item list and both saved views. Notebook opened an attached image and reopened a saved entry. Planner responded to keyboard navigation between wells.
+- These checks used fictional data, a credited public gel and isolated profiles. File selection was simulated in the background. Live cloud accounts and native file dialogs were outside the checks.
+- The Apple silicon development app is signed locally and has no Apple notarization. Stable 0.2.1 is unchanged.
 
 ## Focus workspaces
 
