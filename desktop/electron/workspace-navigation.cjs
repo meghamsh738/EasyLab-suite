@@ -174,6 +174,25 @@ function mountWorkspace({ moduleId, label, tasks, css }, openDestination, canRec
     delete page.dataset.easylabWorkspace
     page.style.removeProperty('--easylab-tool-header-height')
   }, { once: true })
+  // Internal step controls and Next buttons can change the active panel
+  // without going through a Suite shortcut. Reflect that change without
+  // triggering another navigation or moving focus away from the work.
+  if (moduleId === 'qpcr-planner') {
+    const ids = { 'step-samples': 'samples', 'plate-tab': 'plate', 'recipe-tab': 'mix', 'step-export': 'export' }
+    const steps = new MutationObserver(() => {
+      if (disposed || bar.hidden || bar.getAttribute('aria-busy') === 'true') return
+      const step = document.querySelector('.focus-step-rail [aria-current="step"]')
+      if (!step) return
+      const id = ids[step.dataset.testid]
+      for (const button of bar.querySelectorAll('[data-workspace-action]')) {
+        if (button.dataset.workspaceAction === id) button.setAttribute('aria-current', 'location')
+        else button.removeAttribute('aria-current')
+      }
+      notice.hidden = true
+    })
+    steps.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['aria-current'] })
+    shell.addEventListener('easylab-dispose', () => steps.disconnect(), { once: true })
+  }
   showHome()
   let saved
   try { saved = localStorage.getItem(storageKey) } catch { /* Storage is optional. */ }
