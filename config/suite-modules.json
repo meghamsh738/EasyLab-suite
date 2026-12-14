@@ -25,7 +25,7 @@
         "cdna-calculations-app"
       ],
       "targetDir": "apps/cdna",
-      "sourceRevision": "f5aa0ce9ee3415703574dff3165116548782827b",
+      "sourceRevision": "2fea88e0b35fe619fdb3938af2a975704dc89afc",
       "repository": "https://github.com/meghamsh738/cDNA-calculations-app"
     },
     {
@@ -65,7 +65,7 @@
         "ELISA-analysis-app"
       ],
       "targetDir": "apps/elisa-analysis",
-      "sourceRevision": "f1448fc0dc30b42cb3c08204be28e810fc7b7a8a",
+      "sourceRevision": "744bf9289e8323f39f5b96305e0e7e08a3a8b752",
       "repository": "https://github.com/meghamsh738/ELISA-analysis-app"
     },
     {
