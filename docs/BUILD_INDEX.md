@@ -1,6 +1,26 @@
 # EasyLab Suite build checkpoints
 
-> Latest development milestone [Illustrated tool workspaces](#illustrated-tool-workspaces).
+> Latest development milestone [Ten redesigned workspaces](#ten-redesigned-workspaces).
+
+## Ten redesigned workspaces
+
+**14 December 2026 · Mac 0.3.0-dev.2 · Apple silicon · `292be89` · `codex/easylab-next-20261113` · Ready for review**
+
+[All ten working screens](../design-review/builds/292be89-working-screens/work-overview.jpg) · [Lab Notebook](../design-review/builds/292be89-working-screens/labnotebook-work.jpg) · [qPCR Planner](../design-review/builds/292be89-working-screens/qpcr-planner-work.jpg) · [Full gallery](../design-review/builds/292be89-working-screens/README.md)
+
+From the illustrated tool library, start work or open a guided practice lesson. The tool shortcuts stay within reach while working. The eight companion app revisions are recorded in [the module list](../config/suite-modules.json).
+
+- Lab Notebook puts the entry, workbook, files and details alongside a searchable calendar and recent entries.
+- qPCR Planner shows sample entry and gene settings beside the plate. Select a well with the mouse or arrow keys to see its identity. Changing the plan flags the previous layout for recalculation.
+- cDNA Calculator puts sample feasibility next to the recipe. ELISA Analysis opens on reader import and mapping. qPCR Analysis summarizes the active step, from import through results and export.
+- Animal Pairing, Breeding Pair Selector and Y-Maze Randomizer separate inputs and settings from the results under review.
+- Gel Labeler pairs the image with its annotation controls. Lab Inventory shares one stock history between editable category and room sheets.
+
+The Suite passed 37 desktop and 43 browser tests. The planner passed 23 browser and API checks and two handoff checks on Mac. On the signed Mac build, all 10 guided lessons, 20 launch paths and 54 keyboard or pointer checks of workspace shortcuts passed. The installed copy passed a Notebook save and title visibility check, a 16-sample Planner run with keyboard well inspection, Inventory stock changes, Gel Labeler launch, cDNA and ELISA controls, and all three animal tools with example data. The separate packaged checks also covered Gel Labeler export and reopening, and Inventory stock history after a restart.
+
+The app is locally signed for review. The previous installation retains its own files and profile. Mac file dialogs were simulated in the background. Windows was not tested. No merge or public release.
+
+Packaged app archive SHA-256 `199ad275842c1413512d5bc7eb5ffe37209349dc395928ff104a4a9b32a56a38`.
 
 ## Illustrated tool workspaces
 
