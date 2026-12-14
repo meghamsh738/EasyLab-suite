@@ -6,7 +6,7 @@ module.exports = {
         instruction: 'Open the built-in fictional RNA practice experiment.',
         hint: 'This fresh practice window has no existing experiment to replace.',
         target: () => [...document.querySelectorAll('button')].find(button => (button.getAttribute('aria-label') || button.textContent.trim()) === 'Open practice experiment') || null,
-        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && (event.label || event.text.trim()) === 'Open practice experiment') && /fictional practice experiment/i.test(document.body.innerText),
+        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && (event.label || event.text.trim()) === 'Open practice experiment') && !!document.querySelector('.cdna-app[data-practice="true"]'),
       },
       {
         instruction: 'Check the recipe target before judging the samples.',
