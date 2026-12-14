@@ -75,7 +75,7 @@ async function openWorkspaceDestination(moduleId, actionId) {
   }
 
   if (moduleId === 'cdna') {
-    const navNames = { recipe: 'Recipe', samples: 'Samples', preparation: 'Review & export' };
+    const navNames = { recipe: 'Recipe', samples: 'Samples', preparation: 'Preparation' };
     const sampleField = () => findVisible('textarea[aria-label="Sample table"]');
     // Samples unmounts on the Recipe and Review steps. Reveal it before
     // checking the draft, without triggering its calculation button.

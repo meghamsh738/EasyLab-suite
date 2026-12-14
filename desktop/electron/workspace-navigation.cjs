@@ -179,7 +179,7 @@ function mountWorkspace({ moduleId, label, tasks, css }, openDestination, canRec
   // triggering another navigation or moving focus away from the work.
   const workflow = {
     'qpcr-planner': ['.focus-step-rail', ['samples', null, 'plate', 'mix', 'export']],
-    cdna: ['nav[aria-label="Preparation steps"]', ['recipe', 'samples', 'preparation']],
+    cdna: ['nav[aria-label="Preparation steps"]', ['recipe', 'samples', 'preparation', null]],
     'elisa-analysis': ['nav[aria-label="Analysis steps"]', ['plate', 'standards', 'curve', 'results', 'results']],
     'qpcr-analysis': ['.qpcr-active-step', ['import', null, 'wells', 'methods', 'results', 'results', null]],
   }[moduleId]

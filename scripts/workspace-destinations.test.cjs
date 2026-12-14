@@ -204,6 +204,28 @@ test('cDNA preparation prerequisite opens Samples and focuses its input', async 
   assert.deepEqual([calculate, save, exportButton, lock].map((button) => button.clicked), [0, 0, 0, 0])
 })
 
+test('cDNA with a sample list opens Preparation without calculating or exporting', async () => {
+  const tabs = ['Recipe', 'Samples', 'Preparation', 'Export'].map((name) => element(name))
+  const input = element('Sample table')
+  input.value = 'Demo row'
+  const heading = element('Preparation')
+  const dom = {
+    body: element('Review a saved list'),
+    querySelectorAll(selector) {
+      if (selector === 'nav[aria-label="Preparation steps"] button') return tabs
+      if (selector === 'textarea[aria-label="Sample table"]') return [input]
+      if (selector === 'h2') return [heading]
+      return []
+    },
+  }
+  const window = { getComputedStyle: () => ({ display: 'block', visibility: 'visible' }) }
+  const open = browserFunction(openWorkspaceDestination, { document: dom, window })
+  const result = await open('cdna', 'preparation')
+  assert.equal(result.ok, true)
+  assert.equal(result.activeId, 'preparation')
+  assert.deepEqual(tabs.map(tab => tab.clicked), [0, 0, 1, 0])
+})
+
 test('ELISA prerequisite opens Import and focuses reader data without approving or exporting', async () => {
   const importTab = element('Import & map')
   const standardsTab = element('Standards & blanks')
