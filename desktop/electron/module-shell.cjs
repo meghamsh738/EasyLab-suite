@@ -24,17 +24,20 @@ function mountModuleShell({ moduleId, label, modules, theme, shellCss, flask, id
   root.innerHTML = `<style>${shellCss}</style>
     <header aria-label="Suite navigation">
       <div class="identity">
-        <span class="brand"><img width="34" height="34" alt="" src="${flask}">EasyLab<span>&nbsp;Next</span></span>
-        <img class="tool-icon" alt=""><span class="title"></span>
+        <button class="home brand" type="button" aria-label="Back to tools" title="Back to tools">
+          <img width="32" height="32" alt="" src="${flask}"><span>EasyLab</span>
+        </button>
+        <div class="switcher">
+          <img class="tool-icon" alt="">
+          <label class="sr-only" for="tool-switcher">Switch tool</label>
+          <select id="tool-switcher"></select>
+        </div>
       </div>
       <div class="actions">
-        <label class="sr-only" for="tool-switcher">Switch tool</label>
-        <select id="tool-switcher"></select>
         <button class="browser" type="button" aria-label="Open Notebook in browser" hidden>
           <span class="browser-long">Open in browser</span><span class="browser-short">Browser</span>
         </button>
         <button class="practice" type="button">Practice</button>
-        <button class="home" type="button">Back to tools</button>
       </div>
     </header>
     <p class="error" role="alert" hidden></p>
@@ -48,7 +51,7 @@ function mountModuleShell({ moduleId, label, modules, theme, shellCss, flask, id
       </div>
     </dialog>`
   root.querySelector('.tool-icon').src = identity.icon
-  root.querySelector('.title').textContent = label
+  shell.setAttribute('aria-label', label)
   const select = root.querySelector('select')
   for (const module of modules) {
     const option = document.createElement('option')

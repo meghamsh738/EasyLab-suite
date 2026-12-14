@@ -3,14 +3,16 @@
 @import '@fontsource/ibm-plex-sans/latin-600.css';
 @import '@fontsource/ibm-plex-mono/latin-400.css';
 :root {
-  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'IBM Plex Sans', sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
-  --bg: #f5f7f8;
-  --text: #172e35;
-  --text-muted: #586971;
-  --border: #d9e2e5;
-  --accent: #16766b;
-  --focus: #16766b22;
+  --rail: #faf8f4;
+  --selection: #e2eaff;
+  --bg: #fff;
+  --text: #172033;
+  --text-muted: #555f70;
+  --border: #dce0e8;
+  --accent: #174cf5;
+  --focus: #174cf522;
   font-family: var(--font-sans);
   color: var(--text);
   background: var(--bg);
@@ -24,5 +26,5 @@ body { margin: 0; min-width: 320px; }
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
 button, a, input { -webkit-tap-highlight-color: transparent; }
-button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid #47aa9e; outline-offset: 3px; }
-::selection { background: #c8e9e3; color: #123b33; }
+button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid #174cf5; outline-offset: 3px; }
+::selection { background: #dae5ff; color: #0e2967; }

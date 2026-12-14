@@ -109,9 +109,15 @@ async function openWorkspaceDestination(moduleId, actionId) {
   }
 
   if (moduleId === 'qpcr-planner') {
-    // All four shortcuts point into the plate view. The recipe editor unmounts
-    // those sections, so switch back before resolving a target or review gate.
-    if (findVisible('[data-testid="plate-tab"][aria-pressed="false"]')) {
+    // The Focus planner owns its active step, scroll position and recipe pane.
+    // Dispatch only navigation controls. Computing and approving remain explicit.
+    const steps = { samples: 'step-samples', plate: 'plate-tab', mix: 'recipe-tab', export: 'step-export' };
+    const usesSteps = Boolean(findVisible('[data-testid="step-samples"]'));
+    if (usesSteps && steps[actionId]) {
+      await clickNavText(`[data-testid="${steps[actionId]}"]`, () => true);
+      if (actionId === 'mix' && findVisible('#focus-mix')) return opened();
+      if (actionId === 'samples' && findVisible('[data-testid="samples-card"]')) return opened();
+    } else if (findVisible('[data-testid="plate-tab"][aria-pressed="false"]')) {
       await clickNavText('[data-testid="plate-tab"]', () => true);
     }
     const selectors = {
@@ -130,6 +136,9 @@ async function openWorkspaceDestination(moduleId, actionId) {
       activeId = nextId;
       message = text;
     };
+    if (actionId === 'plate' && usesSteps && target) {
+      return opened(needsLayout ? 'Compute the plan to create its plate layout.' : '');
+    }
     if ((actionId === 'plate' || actionId === 'mix') && needsLayout) {
       routeToCompute(actionId === 'plate'
         ? 'Compute the plan to create its plate layout.'
@@ -141,6 +150,7 @@ async function openWorkspaceDestination(moduleId, actionId) {
       const templateField = findVisible('[data-testid="template-available-volume"]');
       const reviewCheck = findVisible('[data-testid="plan-review-confirmation"]');
       if (needsLayout) {
+        if (usesSteps) await clickNavText('[data-testid="plate-tab"]', () => true);
         routeToCompute('Compute the plan before exporting it.');
       } else if (recipeBlock) {
         target = findVisible('[data-testid="genes-card"]') || recipeBlock;

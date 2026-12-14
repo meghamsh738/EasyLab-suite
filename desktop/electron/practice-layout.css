@@ -12,7 +12,7 @@ html[data-easylab-practicing] { --practice-width: 302px; }
   html[data-easylab-practicing] #easylab-practice-guide { position: relative; display: block; z-index: 10; }
   html[data-easylab-practicing] .stApp { position: relative; min-height: 70vh; }
 }
-html[data-easylab-practicing] .easylab-practice-target { outline: 3px solid #187975 !important; outline-offset: 3px; }
+html[data-easylab-practicing] .easylab-practice-target { outline: 3px solid #174cf5 !important; outline-offset: 3px; }
 
 /* Keep Notebook's full-viewport shell and real calendar controls inside the lesson workspace. */
 html[data-easylab-practicing="labnotebook"] #root {

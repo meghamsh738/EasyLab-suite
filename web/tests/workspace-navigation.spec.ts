@@ -174,3 +174,44 @@ test('assay lessons retain interactive steps when the Suite shortcut bar is abse
     await expect(page.getByRole('button', { name: 'Reviewed' })).toBeVisible()
   }
 })
+
+test('desktop Focus keeps shortcuts in the single application bar with work directly below it', async ({ page }) => {
+  await page.evaluate(navigation('qpcr-planner'))
+  await page.getByTestId('workspace-home').locator('[data-workspace-action=samples]').click()
+  const strip = page.getByTestId('workspace-shortcuts')
+  await expect(strip).toBeVisible()
+  const bounds = await strip.boundingBox()
+  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(54)
+  await expect(page.locator('body')).toHaveCSS('padding-top', '54px')
+  expect((await page.locator('#root').boundingBox())!.y).toBeGreaterThanOrEqual(54)
+  await expect(page.getByRole('combobox', { name: 'Switch tool' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Back to tools' })).toBeVisible()
+})
+
+test('Planner opens the real recipe step without computing, then returns to the sample draft', async ({ page }) => {
+  await page.evaluate(() => {
+    const samples = document.querySelector<HTMLElement>('[data-testid="samples-card"]')!
+    samples.querySelector('input')!.value = 'Sample-A'
+    const mix = document.createElement('section')
+    mix.id = 'focus-mix'
+    mix.textContent = 'Reaction recipe'
+    mix.hidden = true
+    samples.after(mix)
+    for (const id of ['step-samples', 'recipe-tab']) {
+      const button = document.createElement('button')
+      button.dataset.testid = id
+      button.onclick = () => {
+        samples.hidden = id === 'recipe-tab'
+        mix.hidden = !samples.hidden
+      }
+      document.querySelector('#root')!.prepend(button)
+    }
+  })
+  await page.evaluate(navigation('qpcr-planner'))
+  await page.getByTestId('workspace-home').locator('[data-workspace-action=mix]').click()
+  await expect(page.locator('#focus-mix')).toBeVisible()
+  await expect(page.getByTestId('workspace-shortcuts').locator('[data-workspace-action=mix]')).toHaveAttribute('aria-current', 'location')
+  await page.getByTestId('workspace-shortcuts').locator('[data-workspace-action=samples]').click()
+  await expect(page.getByRole('textbox', { name: 'Sample ID' })).toHaveValue('Sample-A')
+  await expect(page.locator('body')).not.toHaveAttribute('data-generated', 'yes')
+})

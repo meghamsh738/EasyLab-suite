@@ -11,7 +11,7 @@ function mountWorkspace({ moduleId, label, tasks, css }, openDestination, canRec
   const host = document.createElement('div')
   host.id = 'easylab-workspace-nav'
   const root = host.attachShadow({ mode: 'open' })
-  shell.shadowRoot.append(host)
+  shell.shadowRoot.querySelector('.actions').before(host)
   const style = document.createElement('style')
   style.textContent = css
   root.append(style)
@@ -44,6 +44,8 @@ function mountWorkspace({ moduleId, label, tasks, css }, openDestination, canRec
   bar.setAttribute('aria-label', label + ' shortcuts')
   const home = el('button', '', bar, 'Tool home')
   home.type = 'button'
+  home.title = 'Tool home'
+  home.setAttribute('aria-label', 'Tool home')
   const notice = el('p', 'notice', root)
   notice.setAttribute('role', 'status')
   notice.hidden = true
@@ -149,6 +151,7 @@ function mountWorkspace({ moduleId, label, tasks, css }, openDestination, canRec
       const button = el('button', compact ? '' : 'card', compact ? bar : cards)
       button.type = 'button'
       button.dataset.workspaceAction = task.id
+      if (compact) { button.title = task.label; button.setAttribute('aria-label', task.label) }
       const frame = compact ? button : el('span', 'stage', button)
       const image = el('img', '', frame)
       image.alt = ''
