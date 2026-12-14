@@ -28,27 +28,31 @@ module.exports = {
           const summary = panel?.querySelector('[data-testid="allocation-review-summary"]')?.textContent || ''
           const groups = Array.from(panel?.querySelectorAll('.today-card') || [])
           const e101Group = groups.find(card => /^Group\s+\d+/i.test(card.querySelector('h2')?.textContent.trim() || '')
-            && Array.from(card.querySelectorAll('code')).some(code => code.textContent.trim() === 'E101'))
+            && Array.from(card.querySelectorAll('code, .animal-tile-id')).some(code => code.textContent.trim() === 'E101'))
           return Boolean(summary.includes('Eligible pool: 14') && e101Group)
         },
       },
       {
         instruction: 'Lock E101 in its current group.',
-        hint: 'Use the Lock here control in the row for E101. The next run will keep this animal in the same group.',
+        hint: 'Select E101, then choose Lock in this group. In Table view, choose Lock here on the E101 row.',
         target: () => {
           const panel = document.querySelector('[data-testid="pairing-results-panel"]')
-          const row = Array.from(panel?.querySelectorAll('tr') || []).find(item =>
-            Array.from(item.querySelectorAll('code')).some(code => code.textContent.trim() === 'E101'))
+          const row = Array.from(panel?.querySelectorAll('tr, .animal-tile') || []).find(item =>
+            Array.from(item.querySelectorAll('code, .animal-tile-id')).some(code => code.textContent.trim() === 'E101'))
+          if (row?.matches('.animal-tile')) {
+            if (row.getAttribute('aria-pressed') !== 'true') return row
+            return Array.from(panel.querySelectorAll('button')).find(button => button.textContent.trim() === 'Lock in this group') || null
+          }
           return Array.from(row?.querySelectorAll('button') || []).find(button => button.textContent.trim() === 'Lock here') || null
         },
         done: () => {
           const panel = document.querySelector('[data-testid="pairing-results-panel"]')
           const groupCards = Array.from(panel?.querySelectorAll('.today-card') || [])
           const group = groupCards.find(card => /^Group\s+\d+/i.test(card.querySelector('h2')?.textContent.trim() || '')
-            && Array.from(card.querySelectorAll('code')).some(code => code.textContent.trim() === 'E101'))
-          const row = Array.from(group?.querySelectorAll('tr') || []).find(item =>
-            Array.from(item.querySelectorAll('code')).some(code => code.textContent.trim() === 'E101'))
-          const locked = Array.from(row?.querySelectorAll('button') || []).some(button => button.textContent.trim() === 'Locked · unlock')
+            && Array.from(card.querySelectorAll('code, .animal-tile-id')).some(code => code.textContent.trim() === 'E101'))
+          const row = Array.from(group?.querySelectorAll('tr, .animal-tile') || []).find(item =>
+            Array.from(item.querySelectorAll('code, .animal-tile-id')).some(code => code.textContent.trim() === 'E101'))
+          const locked = Boolean(row?.querySelector('.animal-lock')) || Array.from(row?.querySelectorAll('button') || []).some(button => button.textContent.trim() === 'Locked · unlock')
           const groupName = group?.querySelector('h2')?.textContent.trim()
           if (!locked || !groupName) return false
           sessionStorage.setItem('easylab-practice-original-e101-group', groupName)
@@ -72,11 +76,11 @@ module.exports = {
           const summary = panel?.querySelector('[data-testid="allocation-review-summary"]')?.textContent || ''
           const groupCards = Array.from(panel?.querySelectorAll('.today-card') || [])
           const group = groupCards.find(card => /^Group\s+\d+/i.test(card.querySelector('h2')?.textContent.trim() || '')
-            && Array.from(card.querySelectorAll('code')).some(code => code.textContent.trim() === 'E101'))
-          const row = Array.from(group?.querySelectorAll('tr') || []).find(item =>
-            Array.from(item.querySelectorAll('code')).some(code => code.textContent.trim() === 'E101'))
+            && Array.from(card.querySelectorAll('code, .animal-tile-id')).some(code => code.textContent.trim() === 'E101'))
+          const row = Array.from(group?.querySelectorAll('tr, .animal-tile') || []).find(item =>
+            Array.from(item.querySelectorAll('code, .animal-tile-id')).some(code => code.textContent.trim() === 'E101'))
           const currentGroup = group?.querySelector('h2')?.textContent.trim()
-          const locked = Array.from(row?.querySelectorAll('button') || []).some(button => button.textContent.trim() === 'Locked · unlock')
+          const locked = Boolean(row?.querySelector('.animal-lock')) || Array.from(row?.querySelectorAll('button') || []).some(button => button.textContent.trim() === 'Locked · unlock')
           return seedLabel?.querySelector('input[type="number"]')?.value === '73'
             && summary.includes('Seed 73')
             && currentGroup === sessionStorage.getItem('easylab-practice-original-e101-group')
@@ -144,7 +148,7 @@ module.exports = {
       },
       {
         instruction: 'Choose Compare pair for the higher estimate. Check both animals’ parent records.',
-        hint: 'Match Practice Male B and Practice Female to the sire and dam columns in Breeder Preview.',
+        hint: 'Check the sire and dam under each animal, then match the IDs to Breeder Preview.',
         target: () => {
           const panel = document.querySelector('[data-testid="breeding-results-panel"]')
           const direct = panel?.querySelector('.candidate-pane')
@@ -171,7 +175,8 @@ module.exports = {
             && row.querySelectorAll('td')[sireIndex]?.textContent.trim()
             && row.querySelectorAll('td')[damIndex]?.textContent.trim())
           return selectedNames === 'Practice Male B × Practice Female'
-            && topRow?.textContent.includes('100.00%')
+            && topRow?.dataset.selected === 'true'
+            && topRow.textContent.includes('100.00%')
             && knownParents(male) && knownParents(female)
             && headerNames.includes('sire_id') && headerNames.includes('dam_id')
         },
