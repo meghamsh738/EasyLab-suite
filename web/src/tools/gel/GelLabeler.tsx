@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import './GelLabeler.css'
-import gelIcon from '../../assets/module-icons/gel.svg'
 import easyLabMark from '../../assets/ui/easylab-flask.svg'
 import sgroeyPracticePhoto from './practice/sgroey-original.jpg?inline'
 import { getGelExportGeometry, labeledPngName, renderLabeledPng } from './exportPng'
@@ -157,6 +156,14 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
   const [exportMargin, setExportMargin] = useState(0)
   const [exportMarginEnabled, setExportMarginEnabled] = useState(false)
   const [illustrationAvailable, setIllustrationAvailable] = useState(true)
+  const [panel, setPanel] = useState<'labels' | 'image'>('labels')
+  const [zoom, setZoom] = useState(1)
+  const [fitWidth, setFitWidth] = useState(0)
+  const labelListRef = useRef<HTMLUListElement>(null)
+  const frameRef = useRef<HTMLDivElement>(null)
+  const [history, setHistory] = useState<Array<{ annotations: GelAnnotation[]; selectedId: string | null }>>([])
+  const dragRecorded = useRef(false)
+  const editGroup = useRef({ key: '', time: 0 })
   const stageRef = useRef<HTMLDivElement>(null)
   const imageInputRef = useRef<HTMLInputElement>(null)
   const projectInputRef = useRef<HTMLInputElement>(null)
@@ -185,6 +192,37 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
   const laneCount = annotations.filter(annotation => annotation.kind === 'lane').length
   const bandCount = annotations.filter(annotation => annotation.kind === 'band').length
 
+  // The source is immutable. Keep only the changed label arrays in memory,
+  // and treat dragging or typing a name as one undoable gesture.
+  function rememberLabels(key = '') {
+    const now = performance.now()
+    const previous = editGroup.current
+    editGroup.current = { key, time: now }
+    if (key && key === previous.key && now - previous.time < 800) return
+    setHistory(stack => [...stack.slice(-49), { annotations, selectedId }])
+  }
+
+  function undoLabel() {
+    const last = history.at(-1)
+    if (!last || busy) return
+    editGroup.current.key = ''
+    setHistory(stack => stack.slice(0, -1))
+    setAnnotations(last.annotations)
+    setSelectedId(last.selectedId)
+    setPlacementMode(null)
+    setPanel('labels')
+    updateDirty(true)
+    setNotice({ kind: 'info', message: 'Last label change undone.' })
+  }
+
+  function startImageSession() {
+    setHistory([])
+    editGroup.current.key = ''
+    setPanel('labels')
+    setZoom(1)
+    if (frameRef.current) frameRef.current.scrollTo(0, 0)
+  }
+
   function updateDirty(value: boolean): void {
     dirtyRef.current = value
     setDirty(value)
@@ -209,6 +247,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
         return
       }
       skipDraftAutosaveRef.current = { source: saved.project.source, annotations: saved.project.annotations }
+      startImageSession()
       setSource(saved.project.source)
       setViewMode('work')
       setAnnotations(saved.project.annotations)
@@ -256,6 +295,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
         URL.revokeObjectURL(sample.url)
         return
       }
+      startImageSession()
       setSource(sample)
       setViewMode('work')
       setAnnotations([])
@@ -284,6 +324,16 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
     pendingAnnotationFocusRef.current = null
   }, [annotations])
 
+  useEffect(() => {
+    const list = labelListRef.current
+    const row = list?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
+    if (!list || !row) return
+    const bounds = list.getBoundingClientRect()
+    const hit = row.getBoundingClientRect()
+    if (hit.bottom > bounds.bottom) list.scrollTop += hit.bottom - bounds.bottom
+    else if (hit.top < bounds.top) list.scrollTop -= bounds.top - hit.top
+  }, [selectedId, panel, viewMode])
+
   const sourceHeight = source?.height
   useEffect(() => {
     const stage = stageRef.current
@@ -293,7 +343,20 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
     const observer = new ResizeObserver(measure)
     observer.observe(stage)
     return () => observer.disconnect()
-  }, [sourceHeight])
+  }, [sourceHeight, viewMode])
+
+  const hasLanes = laneCount > 0
+  useEffect(() => {
+    const frame = frameRef.current
+    if (!frame || !source) return
+    const resize = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      const available = Math.max(1, height - (hasLanes ? 48 : 0))
+      setFitWidth(Math.min(width, available * source.width / source.height))
+    })
+    resize.observe(frame)
+    return () => resize.disconnect()
+  }, [source, viewMode, hasLanes])
 
   useEffect(() => {
     const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
@@ -347,6 +410,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
         return
       }
       skipDraftAutosaveRef.current = { source: saved.project.source, annotations: saved.project.annotations }
+      startImageSession()
       setSource(saved.project.source)
       setViewMode('work')
       setAnnotations(saved.project.annotations)
@@ -388,6 +452,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
       return
     }
     const enabling = !target.pointer
+    setPanel('labels')
     setSelectedId(target.id)
     updateAnnotation(target.id, {
       pointer: enabling,
@@ -407,6 +472,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
     setNotice(null)
     try {
       const nextSource = await loadImageFile(file)
+      startImageSession()
       setSource(nextSource)
       setViewMode('work')
       setAnnotations([])
@@ -447,6 +513,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
         URL.revokeObjectURL(project.source.url)
         return
       }
+      startImageSession()
       setSource(project.source)
       setViewMode('work')
       projectUrl = null
@@ -560,6 +627,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
       setNotice({ kind: 'error', message: `A project can contain up to ${MAX_ANNOTATIONS} labels.` })
       return
     }
+    setPanel('labels')
     setPlacementMode(kind)
     setNotice({ kind: 'info', message: `Click the image to place a ${kind === 'lane' ? 'lane label' : 'band label'}, or press Enter or Space when the canvas is focused.` })
   }
@@ -584,6 +652,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
       ...(kind === 'band' ? { pointer: false, anchorX: x, anchorY: y } : {}),
     }
     pendingAnnotationFocusRef.current = annotation.id
+    rememberLabels()
     setAnnotations(current => [...current, annotation])
     setSelectedId(annotation.id)
     setPlacementMode(null)
@@ -607,8 +676,13 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
     createAnnotation(placementMode, 0.5, 0.5)
   }
 
-  function updateAnnotation(id: string, changes: Partial<Omit<GelAnnotation, 'id'>>): void {
+  function updateAnnotation(id: string, changes: Partial<Omit<GelAnnotation, 'id'>>, dragging = false): void {
     if (busy) return
+    if (!dragging || !dragRecorded.current) {
+      const field = Object.keys(changes)[0]
+      rememberLabels(!dragging && ['label', 'note', 'bandSize'].includes(field) ? id + ':' + field : '')
+      dragRecorded.current = dragging
+    }
     setAnnotations(current => current.map(annotation => annotation.id === id ? { ...annotation, ...changes } : annotation))
     updateDirty(true)
     const annotation = annotations.find(item => item.id === id)
@@ -644,6 +718,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
 
   function removeAnnotation(id: string): void {
     if (busy) return
+    rememberLabels()
     setAnnotations(current => current.filter(annotation => annotation.id !== id))
     setSelectedId(current => current === id ? null : current)
     updateDirty(true)
@@ -657,7 +732,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
     updateAnnotation(id, {
       x: Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width)),
       y: Math.min(1, Math.max(0, (event.clientY - bounds.top) / bounds.height)),
-    })
+    }, true)
   }
 
   function moveLeaderWithPointer(event: PointerEvent<HTMLButtonElement>, id: string): void {
@@ -668,7 +743,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
     updateAnnotation(id, {
       anchorX: Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width)),
       anchorY: Math.min(1, Math.max(0, (event.clientY - bounds.top) / bounds.height)),
-    })
+    }, true)
   }
 
   function nudgeLeader(id: string, horizontal: number, vertical: number): void {
@@ -743,7 +818,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
     saved: 'Local draft saved',
     error: 'Local draft unavailable',
   }
-  const getWorkspaceArt = (name: string, compact = false) => `${WORKSPACE_ART}/${name}${compact ? '-small' : ''}.svg`
+  const getWorkspaceArt = (name: string) => `${WORKSPACE_ART}/${name}.svg`
 
   function requestLaneFromHome(): void {
     if (!source) {
@@ -775,44 +850,22 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
   return (
     <main className={practice ? 'gel-labeler gel-labeler-practice' : 'gel-labeler'} aria-busy={busy}>
       <header className="gel-header">
-        <div className="gel-suite-brand">
-          <img src={easyLabMark} alt="" width="34" height="34" />
-          <span className="gel-suite-wordmark"><strong>EasyLab</strong><em>Next</em></span>
-        </div>
-        <span className="gel-header-divider" aria-hidden="true" />
-        <div className="gel-title-group">
-          <div className="gel-title-line">
-            <img className="gel-tool-icon" src={gelIcon} alt="" width="40" height="40" />
-            <h1>Gel Labeler</h1>
-            {dirty && <span className="gel-unsaved">Not exported</span>}
-          </div>
-          <p className="gel-subtitle">Add clear, editable labels to gel and blot images.</p>
-        </div>
-        {!practice && <span className={`gel-draft-status gel-draft-${draftSaveState}`} role="status">{draftStatusText[draftSaveState]}</span>}
-        <button className="gel-back" type="button" onClick={() => void handleBack()} disabled={busy} aria-label="Back to tools">
-          <span aria-hidden="true">←</span> Back to tools
+        <button className="gel-suite-brand" type="button" onClick={() => void handleBack()} disabled={busy} aria-label="Back to tools" title="Back to tools">
+          <img src={easyLabMark} alt="" width="32" height="32" /><strong>EasyLab</strong>
         </button>
-      </header>
-
-      {source && viewMode === 'work' && <section className="gel-toolbar" aria-label="Image and project actions">
-        {!practice && <div className="gel-toolbar-group">
-          <button className="gel-button gel-button-primary" type="button" onClick={() => imageInputRef.current?.click()} disabled={busy || draftSaveState === 'checking'}>
-            <svg className="gel-button-icon" aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M2.5 4.5h2l1-1.5h5l1 1.5h2a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1Z"/><circle cx="8" cy="8.5" r="2.5"/></svg> {source ? 'Choose another image' : 'Choose image'}
-          </button>
-          <button className="gel-button gel-button-secondary" type="button" onClick={() => projectInputRef.current?.click()} disabled={busy || draftSaveState === 'checking'}>
-            <svg className="gel-button-icon" aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M1.5 4.5h5l1.5 1.7h6.5v6.3h-13V4.5Z"/><path d="M1.5 6.2h13"/></svg> Open project
-          </button>
-        </div>}
-        {source && <div className="gel-toolbar-group gel-toolbar-save" data-practice-anchor={practice ? 'gel-output-actions' : undefined}>
-          <button className="gel-button gel-button-secondary" type="button" data-practice-anchor={practice ? 'gel-save-project' : undefined} onClick={() => void handleSaveProject()} disabled={busy}>
-            <svg className="gel-button-icon" aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M2 2.5h9l3 3v8H2v-11Z"/><path d="M5 2.5v4h6v-4M5 13v-4h6v4"/></svg> Save editable project
+        <h1>Gel Labeler</h1>
+        {dirty && <span className="gel-unsaved">Not exported</span>}
+        {!practice && <span className={`gel-draft-status gel-draft-${draftSaveState}`} role="status">{draftStatusText[draftSaveState]}</span>}
+        {source && viewMode === 'work' && <div className="gel-toolbar-group gel-toolbar-save" data-practice-anchor={practice ? 'gel-output-actions' : undefined}>
+          <button className="gel-button gel-button-secondary" type="button" aria-label="Save editable project" data-practice-anchor={practice ? 'gel-save-project' : undefined} onClick={() => void handleSaveProject()} disabled={busy}>
+            <svg className="gel-button-icon" aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M2 2.5h9l3 3v8H2v-11Z"/><path d="M5 2.5v4h6v-4M5 13v-4h6v4"/></svg> Save project
           </button>
           {practice && <button className="gel-button gel-button-secondary" type="button" data-practice-anchor="gel-open-project" onClick={() => projectInputRef.current?.click()} disabled={busy}>Reopen saved practice project</button>}
-          <button className="gel-button gel-button-dark" type="button" data-practice-anchor={practice ? 'gel-export-png' : undefined} onClick={requestPngExport} disabled={busy}>
-            <svg className="gel-button-icon" aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M8 2v8m-3-3 3 3 3-3M3 12.5h10"/></svg> Export labeled PNG
+          <button className="gel-button gel-button-dark" type="button" aria-label="Export labeled PNG" data-practice-anchor={practice ? 'gel-export-png' : undefined} onClick={requestPngExport} disabled={busy}>
+            <svg className="gel-button-icon" aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M8 2v8m-3-3 3 3 3-3M3 12.5h10"/></svg> Export PNG
           </button>
         </div>}
-      </section>}
+      </header>
       {!practice && <input
         ref={imageInputRef}
         className="gel-file-input"
@@ -840,26 +893,6 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
 
       {practice && <div className="gel-practice-banner" role="status"><strong>Practice mode</strong><span>This public training photo stays in this practice window. Your lab images remain private.</span><span className="gel-practice-credit">Image: <a href={SGROEY_CREDIT.sourceUrl} target="_blank" rel="noreferrer">{SGROEY_CREDIT.author} · Wikimedia Commons</a> · {SGROEY_CREDIT.license} (<a href={SGROEY_CREDIT.licenseUrl} target="_blank" rel="noreferrer">licence</a>)</span></div>}
       {notice && <div className={`gel-notice gel-notice-${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}>{notice.message}</div>}
-
-      {source && viewMode === 'work' && <nav className="gel-quick-tools" aria-label="Gel shortcuts">
-        <span className="gel-quick-tools-label">Quick actions</span>
-        <button type="button" className="gel-quick-tool" data-testid="gel-lane-shortcut" onClick={() => addAnnotation('lane')} disabled={busy || Boolean(placementMode)}>
-          <span className="gel-quick-tool-icon">{illustrationAvailable ? <img src={getWorkspaceArt('lane-ruler', true)} alt="" onError={() => setIllustrationAvailable(false)} /> : '↕'}</span><span>Lane header</span>
-        </button>
-        <button type="button" className="gel-quick-tool" data-testid="gel-band-shortcut" onClick={() => addAnnotation('band')} disabled={busy || Boolean(placementMode)}>
-          <span className="gel-quick-tool-icon gel-quick-band-glyph" aria-hidden="true">━</span><span>Band label</span>
-        </button>
-        <button type="button" className="gel-quick-tool" data-testid="gel-pointer-shortcut" onClick={toggleSelectedPointer} disabled={busy || !bandCount} aria-pressed={Boolean(selectedAnnotation?.kind === 'band' && selectedAnnotation.pointer)}>
-          <span className="gel-quick-tool-icon">{illustrationAvailable ? <img src={getWorkspaceArt('pointer', true)} alt="" onError={() => setIllustrationAvailable(false)} /> : '↗'}</span><span>Source pointer</span>
-        </button>
-        <button type="button" className="gel-quick-tool" onClick={() => projectInputRef.current?.click()} disabled={busy}>
-          <span className="gel-quick-tool-icon">{illustrationAvailable ? <img src={getWorkspaceArt('folder', true)} alt="" onError={() => setIllustrationAvailable(false)} /> : '▱'}</span><span>Open project</span>
-        </button>
-        <button type="button" className="gel-quick-tool" data-testid="gel-home-shortcut" onClick={() => { setTaskSearch(''); setViewMode('home') }} disabled={busy}>
-          <span className="gel-quick-tool-icon">{illustrationAvailable ? <img src={getWorkspaceArt('imager', true)} alt="" onError={() => setIllustrationAvailable(false)} /> : '⌂'}</span><span>Tool home</span>
-        </button>
-        {onStartPractice && <button type="button" className="gel-quick-practice" onClick={onStartPractice} disabled={busy}>Try practice lesson</button>}
-      </nav>}
 
       {!source || viewMode === 'home' ? (
         <section className="gel-home" aria-labelledby="gel-empty-title">
@@ -906,16 +939,29 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
         </section>
       ) : (
         <div className="gel-workspace">
-          <section className="gel-canvas-panel" aria-labelledby="gel-image-title" data-practice-anchor={practice ? 'gel-sample' : undefined}>
-            <div className="gel-panel-heading">
-              <div>
-                <p className="gel-eyebrow">LABEL CANVAS</p>
-                <h2 id="gel-image-title">{source.fileName}</h2>
-              </div>
-              <span className="gel-image-dimensions">{source.width.toLocaleString()} × {source.height.toLocaleString()} px</span>
-            </div>
-            <div className={`gel-stage-frame ${placementMode ? 'gel-stage-frame-placement' : ''}`}>
-              <div className="gel-image-board">
+          <nav className="gel-quick-tools" aria-label="Gel shortcuts">
+            <button type="button" aria-pressed={!placementMode} onClick={() => { setPlacementMode(null); setPanel('labels'); setNotice(null) }} disabled={busy}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2 21 15l-7 .5 3.5 6-3 1-3.5-6L6 21Z" /></svg>Select
+            </button>
+            {(['lane', 'band'] as const).map(kind => <button key={kind} type="button" aria-label={`Place ${kind} label`} data-testid={`gel-${kind}-shortcut`}
+              data-practice-anchor={practice ? `gel-place-${kind}` : undefined} aria-pressed={placementMode === kind}
+              onClick={() => { if (placementMode === kind) { setPlacementMode(null); setNotice(null) } else addAnnotation(kind) }} disabled={busy}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={kind === 'lane' ? 'M5 3v18M12 3v18M19 3v18' : 'M4 7V4h16v3M12 4v16m-4 0h8'} /></svg>
+              {kind === 'lane' ? 'Lane' : 'Label'}
+            </button>)}
+            <button type="button" data-testid="gel-pointer-shortcut" onClick={toggleSelectedPointer} disabled={busy || !bandCount} aria-pressed={Boolean(selectedAnnotation?.kind === 'band' && selectedAnnotation.pointer)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="16" cy="8" r="6" /><path d="m3 21 9-9" /></svg>Pointer
+            </button>
+            <button type="button" onClick={undoLabel} disabled={busy || !history.length} aria-label="Undo label change">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 3-5 5 5 5M3 8h11a6 6 0 0 1 0 12h-2" /></svg>Undo
+            </button>
+            <button type="button" data-testid="gel-home-shortcut" aria-label="Tool home" onClick={() => { setTaskSearch(''); setViewMode('home'); setPlacementMode(null); setNotice(null) }} disabled={busy}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 3h9v11H3zM3 11h18" /></svg>Files
+            </button>
+          </nav>
+          <section className="gel-canvas-panel" aria-label={`Image canvas for ${source.fileName}`} data-practice-anchor={practice ? 'gel-sample' : undefined}>
+            <div ref={frameRef} className={`gel-stage-frame ${placementMode ? 'gel-stage-frame-placement' : ''}`}>
+              <div className="gel-image-board" style={{ width: fitWidth > 0 ? fitWidth * zoom : '100%' }}>
                 {laneAnnotations.length > 0 && <div className="gel-lane-headers" role="group" aria-label="Lane headers aligned to the image">
                   {laneAnnotations.map(annotation => {
                     const horizontalTransform = annotation.x < 0.12 ? '0%' : annotation.x > 0.88 ? '-100%' : '-50%'
@@ -930,7 +976,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
                       aria-pressed={selectedId === annotation.id}
                       aria-label={`Lane header ${annotation.label}. Use left and right arrow keys to align it with a lane.`}
                       style={{ left: `${annotation.x * 100}%`, transform: `translate(${horizontalTransform}, -50%)`, backgroundColor: ANNOTATION_COLORS[annotation.color].background, borderColor: ANNOTATION_COLORS[annotation.color].border }}
-                      onClick={() => setSelectedId(annotation.id)}
+                      onClick={() => { setSelectedId(annotation.id); setPanel('labels') }}
                       onKeyDown={event => handleAnnotationKeyDown(event, annotation)}
                     >{annotation.label}</button>
                   })}
@@ -975,10 +1021,11 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
                       event.stopPropagation()
                       if (busy || placementMode) return
                       setSelectedId(annotation.id)
+                      dragRecorded.current = false
                       event.currentTarget.setPointerCapture(event.pointerId)
                     }}
                     onPointerMove={event => moveLeaderWithPointer(event, annotation.id)}
-                    onClick={event => { event.stopPropagation(); setSelectedId(annotation.id) }}
+                    onClick={event => { event.stopPropagation(); setSelectedId(annotation.id); setPanel('labels') }}
                     onKeyDown={event => handleLeaderKeyDown(event, annotation)}
                   ><span aria-hidden="true" /></button>
                 ))}
@@ -1010,10 +1057,11 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
                         event.stopPropagation()
                         if (busy || placementMode) return
                         setSelectedId(annotation.id)
+                        dragRecorded.current = false
                         event.currentTarget.setPointerCapture(event.pointerId)
                       }}
                       onPointerMove={event => moveWithPointer(event, annotation.id)}
-                      onClick={event => { event.stopPropagation(); setSelectedId(annotation.id) }}
+                      onClick={event => { event.stopPropagation(); setSelectedId(annotation.id); setPanel('labels') }}
                       onKeyDown={event => handleAnnotationKeyDown(event, annotation)}
                     >
                       <span className="gel-annotation-name">{annotation.label}</span>
@@ -1022,53 +1070,50 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
                     </button>
                   )
                 })}
-                {annotations.length === 0 && !placementMode && <span className="gel-canvas-hint">Choose a label type, then click on the image</span>}
+
               </div>
               </div>
             </div>
             <div className="gel-canvas-footer">
+              <div className="gel-zoom" role="group" aria-label="Image zoom">
+                <button type="button" onClick={() => setZoom(1)}>Fit</button>
+                <button type="button" aria-label="Zoom out" disabled={zoom <= .5} onClick={() => setZoom(z => Math.max(.5, z - .25))}>−</button>
+                <span aria-live="polite">{Math.round(zoom * 100)}%</span>
+                <button type="button" aria-label="Zoom in" disabled={zoom >= 4} onClick={() => setZoom(z => Math.min(4, z + .25))}>+</button>
+              </div>
+              <span className="gel-file-name" title={source.fileName}>{source.fileName}</span>
               <span><strong>{annotations.length}</strong> {annotations.length === 1 ? 'label' : 'labels'} · {laneCount} {laneCount === 1 ? 'lane' : 'lanes'} · {bandCount} {bandCount === 1 ? 'band' : 'bands'}</span>
             </div>
             {source.credit && <p className="gel-source-attribution">Image: {source.credit.work} · {source.credit.author} · <a href={source.credit.sourceUrl} target="_blank" rel="noreferrer">Wikimedia Commons</a> · {source.credit.license} (<a href={source.credit.licenseUrl} target="_blank" rel="noreferrer">licence</a>)</p>}
           </section>
 
           <aside className="gel-inspector" aria-label="Label controls">
-            <section className="gel-place-tools">
-              <div className="gel-section-heading">
-                <div><h2>Place a label</h2><p>Select a type, then click on the image.</p></div>
+            <div className="gel-tabs" role="group" aria-label="Inspector">
+              <button type="button" aria-pressed={panel === 'labels'} onClick={() => setPanel('labels')}>Labels ({annotations.length})</button>
+              <button type="button" aria-pressed={panel === 'image'} onClick={() => setPanel('image')}>Image</button>
+            </div>
+            {panel === 'image' ? <section className="gel-image-info">
+              <div className="gel-panel-heading">
+                <h2 id="gel-image-title">{source.fileName}</h2>
+                <span className="gel-image-dimensions">{source.width.toLocaleString()} × {source.height.toLocaleString()} px</span>
               </div>
-              <div className="gel-place-buttons">
-                <button
-                  className={`gel-place-button ${placementMode === 'lane' ? 'gel-place-button-active' : ''}`}
-                  type="button"
-                  aria-label="Place lane label"
-                  data-practice-anchor={practice ? 'gel-place-lane' : undefined}
-                  onClick={() => placementMode === 'lane' ? setPlacementMode(null) : addAnnotation('lane')}
-                  disabled={!source || busy}
-                  aria-pressed={placementMode === 'lane'}
-                ><span aria-hidden="true">↕</span><span><strong>Lane header</strong><small>{laneCount} placed</small></span></button>
-                <button
-                  className={`gel-place-button ${placementMode === 'band' ? 'gel-place-button-active' : ''}`}
-                  type="button"
-                  aria-label="Place band label"
-                  data-practice-anchor={practice ? 'gel-place-band' : undefined}
-                  onClick={() => placementMode === 'band' ? setPlacementMode(null) : addAnnotation('band')}
-                  disabled={!source || busy}
-                  aria-pressed={placementMode === 'band'}
-                ><span aria-hidden="true">━</span><span><strong>Band label</strong><small>{bandCount} placed</small></span></button>
-              </div>
-              {placementMode && <button className="gel-cancel-place" type="button" onClick={() => setPlacementMode(null)} disabled={busy}>Cancel placement</button>}
-            </section>
-
+              {!practice && <div className="gel-toolbar-group">
+                <button className="gel-button gel-button-primary" type="button" onClick={() => imageInputRef.current?.click()} disabled={busy || draftSaveState === 'checking'}>
+                  <svg className="gel-button-icon" aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M2.5 4.5h2l1-1.5h5l1 1.5h2a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1Z"/><circle cx="8" cy="8.5" r="2.5"/></svg> {source ? 'Choose another image' : 'Choose image'}
+                </button>
+                <button className="gel-button gel-button-secondary" type="button" onClick={() => projectInputRef.current?.click()} disabled={busy || draftSaveState === 'checking'}>
+                  <svg className="gel-button-icon" aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M1.5 4.5h5l1.5 1.7h6.5v6.3h-13V4.5Z"/><path d="M1.5 6.2h13"/></svg> Open project
+                </button>
+              </div>}
+              <p>Zoom changes the view only. Your original image and export size stay unchanged.</p>
+              {onStartPractice && <button className="gel-button gel-button-secondary" type="button" onClick={onStartPractice} disabled={busy}>Try practice lesson</button>}
+            </section> : <>
             <section className="gel-label-list-section">
-              <div className="gel-section-heading">
-                <div><h2>Labels <span className="gel-count-badge">{annotations.length}</span></h2><p>Select a label to edit its details.</p></div>
-              </div>
               {annotations.length ? (
-                <ul className="gel-label-list" aria-label="Placed labels">
+                <ul ref={labelListRef} className="gel-label-list" aria-label="Placed labels">
                   {annotations.map((annotation, index) => (
                     <li key={annotation.id}>
-                      <button className={`gel-label-row ${selectedId === annotation.id ? 'gel-label-row-active' : ''}`} type="button" disabled={busy} aria-pressed={selectedId === annotation.id} onClick={() => setSelectedId(annotation.id)}>
+                      <button className={`gel-label-row ${selectedId === annotation.id ? 'gel-label-row-active' : ''}`} type="button" disabled={busy} aria-pressed={selectedId === annotation.id} onClick={() => { setSelectedId(annotation.id); setPanel('labels') }}>
                         <span className={`gel-label-swatch gel-swatch-${annotation.color}`} aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
                         <span className="gel-label-row-copy"><strong>{annotation.label}</strong><small>{annotation.kind === 'lane' ? 'Lane' : annotation.bandSize || 'Band'}</small></span>
                         <span className="gel-label-row-chevron" aria-hidden="true">›</span>
@@ -1077,7 +1122,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
                   ))}
                 </ul>
               ) : (
-                <p className="gel-list-empty">No labels yet. Add one above, then click the image to place it.</p>
+                <p className="gel-list-empty">Choose Lane or Label, then click the image to place it.</p>
               )}
             </section>
 
@@ -1090,6 +1135,35 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
                   <span>Label name</span>
                   <input aria-label="Label name" type="text" maxLength={MAX_LABEL_LENGTH} value={selectedAnnotation.label} disabled={busy} onChange={event => updateAnnotation(selectedAnnotation.id, { label: event.currentTarget.value })} />
                 </label>
+                <fieldset className="gel-color-field">
+                  <legend>Label color</legend>
+                  <div className="gel-color-options" role="radiogroup" aria-label="Label color">
+                    {(Object.keys(ANNOTATION_COLORS) as AnnotationColor[]).map(color => (
+                      <button
+                        key={color}
+                        className={`gel-color-choice gel-color-${color}`}
+                        type="button"
+                        role="radio"
+                        aria-checked={selectedAnnotation.color === color}
+                        aria-label={`${ANNOTATION_COLORS[color].name} label`}
+                        disabled={busy}
+                        onClick={() => updateAnnotation(selectedAnnotation.id, { color })}
+                        onKeyDown={event => {
+                          if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return
+                          const choices = Array.from(event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? [])
+                          const currentIndex = choices.indexOf(event.currentTarget)
+                          const step = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1
+                          const next = choices[(currentIndex + step + choices.length) % choices.length]
+                          if (next) {
+                            event.preventDefault()
+                            next.focus()
+                            next.click()
+                          }
+                        }}
+                      />
+                    ))}
+                  </div>
+                </fieldset>
                 {selectedAnnotation.kind === 'band' && (
                   <label className="gel-field">
                     <span>Band measurement <small>optional</small></span>
@@ -1149,35 +1223,6 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
                   <textarea aria-label="Notes" rows={3} maxLength={MAX_NOTE_LENGTH} value={selectedAnnotation.note} placeholder="Add a short descriptive note" disabled={busy} onChange={event => updateAnnotation(selectedAnnotation.id, { note: event.currentTarget.value })} />
                   <small className="gel-char-count">{selectedAnnotation.note.length}/{MAX_NOTE_LENGTH}</small>
                 </label>
-                <fieldset className="gel-color-field">
-                  <legend>Label color</legend>
-                  <div className="gel-color-options" role="radiogroup" aria-label="Label color">
-                    {(Object.keys(ANNOTATION_COLORS) as AnnotationColor[]).map(color => (
-                      <button
-                        key={color}
-                        className={`gel-color-choice gel-color-${color}`}
-                        type="button"
-                        role="radio"
-                        aria-checked={selectedAnnotation.color === color}
-                        aria-label={`${ANNOTATION_COLORS[color].name} label`}
-                        disabled={busy}
-                        onClick={() => updateAnnotation(selectedAnnotation.id, { color })}
-                        onKeyDown={event => {
-                          if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return
-                          const choices = Array.from(event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? [])
-                          const currentIndex = choices.indexOf(event.currentTarget)
-                          const step = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1
-                          const next = choices[(currentIndex + step + choices.length) % choices.length]
-                          if (next) {
-                            event.preventDefault()
-                            next.focus()
-                            next.click()
-                          }
-                        }}
-                      />
-                    ))}
-                  </div>
-                </fieldset>
                 <div className="gel-move-row">
                   <span>{selectedAnnotation.kind === 'lane' ? 'Move lane header' : 'Move label'}</span>
                   <div className="gel-nudge-buttons" role="group" aria-label={selectedAnnotation.kind === 'lane' ? 'Move lane header' : 'Move selected label'}>
@@ -1192,6 +1237,7 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
               </section>
             )}
 
+            </>}
             <div className="gel-local-note"><span aria-hidden="true">◉</span><p>Images and auto-saved drafts stay on this device. Download an editable project when you want a file to share or archive.</p></div>
           </aside>
         </div>
