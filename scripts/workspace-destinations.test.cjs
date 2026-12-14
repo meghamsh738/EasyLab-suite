@@ -178,7 +178,7 @@ test('qPCR results prerequisite routes to Map samples as the wells action', asyn
 })
 
 test('cDNA preparation prerequisite opens Samples and focuses its input', async () => {
-  const samplesTab = element('2. Samples')
+  const samplesTab = element('✓ Samples')
   const sampleInput = element('Sample table')
   sampleInput.value = ''
   const calculate = element('Calculate reaction')
@@ -188,8 +188,8 @@ test('cDNA preparation prerequisite opens Samples and focuses its input', async 
   const dom = {
     body: element('No samples loaded'),
     querySelectorAll(selector) {
-      if (selector === '.workflow-nav nav button') return [samplesTab]
-      if (selector === 'textarea[aria-label="Sample table"]') return [sampleInput]
+      if (selector === 'nav[aria-label="Preparation steps"] button') return [samplesTab]
+      if (selector === 'textarea[aria-label="Sample table"]') return samplesTab.clicked ? [sampleInput] : []
       if (selector === 'button') return [samplesTab, calculate, save, exportButton, lock]
       return []
     },
@@ -221,7 +221,7 @@ test('ELISA prerequisite opens Import and focuses reader data without approving 
       return selector === 'textarea[aria-label="Reader output"]' ? readerInput : null
     },
     querySelectorAll(selector) {
-      if (selector === '.workflow-nav nav button') return nav
+      if (selector === 'nav[aria-label="Analysis steps"] button') return nav
       if (selector === 'textarea[aria-label="Reader output"]') return [readerInput]
       if (selector === 'button') return [...nav, calculate, approve, exportButton, lock]
       return []

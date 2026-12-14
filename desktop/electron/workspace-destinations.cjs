@@ -60,11 +60,11 @@ async function openWorkspaceDestination(moduleId, actionId) {
       return opened('Opened the saved entry for today.');
     }
     if (actionId === 'calendar') {
-      const calendar = findVisible('[data-testid="calendar"]');
-      if (!calendar) return { ok: false, message: 'The notebook calendar is not available on this screen.' };
       const toggle = findVisible('[data-testid="sidebar-calendar-toggle"]');
       if (toggle?.getAttribute('aria-expanded') === 'false') clickIfNeeded(toggle);
       await new Promise((resolve) => setTimeout(resolve, 40));
+      const calendar = findVisible('[data-testid="calendar"]');
+      if (!calendar) return { ok: false, message: 'Open the notebook sidebar to see the calendar.' };
       focusAndScroll(calendar);
       return opened();
     }
@@ -75,31 +75,33 @@ async function openWorkspaceDestination(moduleId, actionId) {
   }
 
   if (moduleId === 'cdna') {
-    const navNames = { recipe: '1. Recipe', samples: '2. Samples', preparation: '3. Review & export' };
+    const navNames = { recipe: 'Recipe', samples: 'Samples', preparation: 'Review & export' };
     const sampleField = () => findVisible('textarea[aria-label="Sample table"]');
-    if (actionId === 'preparation' && !findVisible('textarea[aria-label="Sample table"]')?.value?.trim()) {
-      if (!await clickNavText('.workflow-nav nav button', (text) => text.startsWith(navNames.samples))) {
-        return { ok: false, message: 'The cDNA sample step is not available.' };
-      }
+    // Samples unmounts on the Recipe and Review steps. Reveal it before
+    // checking the draft, without triggering its calculation button.
+    if (actionId === 'preparation' && !sampleField()
+        && !await clickNavText('nav[aria-label="Preparation steps"] button', (text) => text.includes(navNames.samples))) {
+      return { ok: false, message: 'The cDNA sample step is not available.' };
+    }
+    if (actionId === 'preparation' && !sampleField()?.value?.trim()) {
       target = sampleField();
-      if (!target) target = findVisible('h2', (element) => textOf(element).startsWith(navNames.samples));
+      if (!target) target = findVisible('h2', (element) => textOf(element).includes(navNames.samples));
       activeId = 'samples';
       message = 'Add or load a sample list before preparing the reaction.';
-    } else if (!await clickNavText('.workflow-nav nav button', (text) => text.startsWith(navNames[actionId]))) {
+    } else if (!await clickNavText('nav[aria-label="Preparation steps"] button', (text) => text.includes(navNames[actionId]))) {
       return { ok: false, message: 'The cDNA preparation step is not available.' };
     } else {
-      const headingNames = { recipe: '1. Recipe', samples: '2. Samples', preparation: '3. Review & export' };
       target = actionId === 'samples' ? sampleField() : null;
-      target = target || findVisible('h2', (element) => textOf(element).startsWith(headingNames[actionId]))
-        || findVisible('.workflow-nav nav button[aria-current="step"]');
+      target = target || findVisible('h2', (element) => textOf(element).includes(navNames[actionId]))
+        || findVisible('nav[aria-label="Preparation steps"] button[aria-current="step"]');
       if (actionId === 'preparation') {
         const pageText = textOf(document.body);
         if (/results need recalculation after the latest changes/i.test(pageText)) {
           target = findVisible('button', (element) => textOf(element) === 'Recalculate') || target;
           message = 'Recalculate the current sample list before reviewing the preparation.';
         } else if (/need correction|do not prepare until this sample/i.test(pageText)) {
-          if (await clickNavText('.workflow-nav nav button', (text) => text.startsWith(navNames.samples))) {
-            target = sampleField() || findVisible('h2', (element) => textOf(element).startsWith(navNames.samples));
+          if (await clickNavText('nav[aria-label="Preparation steps"] button', (text) => text.includes(navNames.samples))) {
+            target = sampleField() || findVisible('h2', (element) => textOf(element).includes(navNames.samples));
             activeId = 'samples';
             message = 'Resolve the flagged sample details in the sample list before preparing the reaction.';
           }
@@ -130,7 +132,8 @@ async function openWorkspaceDestination(moduleId, actionId) {
     if (actionId === 'samples') target = findVisible('[data-testid="planner-start"]') || target;
     const reviewGate = findVisible('[data-testid="plan-review-gate"]');
     const computeButton = findVisible('[data-testid="calculate-btn"]');
-    const needsLayout = !reviewGate;
+    // The review gate is mounted inside Export, which is hidden on the plate step.
+    const needsLayout = usesSteps ? !document.querySelector('[data-testid="plan-review-gate"]') : !reviewGate;
     const routeToCompute = (text, nextId = 'plate') => {
       target = computeButton || target;
       activeId = nextId;
@@ -251,12 +254,12 @@ async function openWorkspaceDestination(moduleId, actionId) {
     const steps = {
       plate: { nav: 'Import & map', heading: '96-well plate' },
       standards: { nav: 'Standards & blanks', heading: 'Standards and retained replicates' },
-      curve: { nav: 'Review fit', heading: 'Review the curve' },
+      curve: { nav: 'Review fit', heading: 'Standard curve' },
       results: { nav: 'Concentrations', heading: 'Review concentrations' },
     };
-    const selectElisaStep = async (stepName) => clickNavText('.workflow-nav nav button', (text) => text.includes(stepName));
+    const selectElisaStep = async (stepName) => clickNavText('nav[aria-label="Analysis steps"] button', (text) => text.includes(stepName));
     const approvalComplete = (index) => {
-      const button = findVisible('.workflow-nav nav button', (element) => textOf(element).includes(steps[Object.keys(steps)[index]].nav));
+      const button = findVisible('nav[aria-label="Analysis steps"] button', (element) => textOf(element).includes(steps[Object.keys(steps)[index]].nav));
       return textOf(button?.querySelector?.('.step-number')) === '✓';
     };
     const focusElisaConfirm = (stepName) => {
@@ -266,7 +269,7 @@ async function openWorkspaceDestination(moduleId, actionId) {
         'Review fit': 'Approve reviewed fit',
         Concentrations: 'Confirm concentration review',
       };
-      return findVisible('button', (element) => textOf(element) === labels[stepName])
+      return findVisible('button', (element) => (element.getAttribute?.('aria-label') || textOf(element)) === labels[stepName])
         || findVisible('h2,h3', (element) => textOf(element).includes(stepName));
     };
     const focusElisaImport = () => findVisible('textarea[aria-label="Reader output"]')

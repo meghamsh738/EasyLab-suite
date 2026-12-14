@@ -3,11 +3,13 @@ module.exports = {
     title: 'Create and revisit a lab note',
     steps: [
       {
-        instruction: 'If the calendar is hidden, open the notebook navigation. Choose an unmarked day, then click “Add entry for…” to make a new practice entry.',
+        instruction: 'Open the month in the sidebar. Choose an unmarked day, then click “Add entry for…” to start a practice note.',
         hint: 'Today’s starter note is already there. Pick another day so you can see the new entry appear.',
         target: () => {
           const day = document.querySelector('button[data-testid^="calendar-day-"]:not(.outside):not(.has-entry)')
-          return day?.getClientRects().length ? day : document.querySelector('[data-testid="mobile-open-sidebar"]')
+          if (day?.getClientRects().length) return day
+          const toggle = document.querySelector('[data-testid="sidebar-calendar-toggle"]')
+          return toggle?.getClientRects().length ? toggle : document.querySelector('[data-testid="mobile-open-sidebar"]')
         },
         setup: function setupNotebookPractice() {
           const state = window.__labNotebookPractice || (window.__labNotebookPractice = {})
@@ -158,13 +160,15 @@ module.exports = {
       },
       {
         instruction: 'Use the calendar to open the starter entry on its date. Then select your practice date and reopen your new entry from Recent entries. Find the checkerboard image in the note.',
-        hint: 'If the calendar is hidden at your window size, open the notebook navigation first. The picture should still be attached after you reopen this entry.',
+        hint: 'Open the sidebar and select the month to show the full calendar. The picture should still be attached after you reopen this entry.',
         target: () => {
           const state = window.__labNotebookPractice
           const day = state?.leftEntry
             ? document.querySelector(`[data-testid="calendar-day-${state.entryDate}"]`)
             : document.querySelector(`[data-testid="calendar-day-${state?.starterDate}"]`)
-          return day?.getClientRects().length ? day : document.querySelector('[data-testid="mobile-open-sidebar"]')
+          if (day?.getClientRects().length) return day
+          const toggle = document.querySelector('[data-testid="sidebar-calendar-toggle"]')
+          return toggle?.getClientRects().length ? toggle : document.querySelector('[data-testid="mobile-open-sidebar"]')
         },
         setup: function prepareNotebookReopen() {
           const state = window.__labNotebookPractice

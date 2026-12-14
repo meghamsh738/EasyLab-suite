@@ -5,8 +5,8 @@ module.exports = {
       {
         instruction: 'Open the built-in fictional RNA practice experiment.',
         hint: 'This fresh practice window has no existing experiment to replace.',
-        target: () => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Open practice experiment') || null,
-        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && event.text.trim() === 'Open practice experiment') && /fictional practice experiment/i.test(document.body.innerText),
+        target: () => [...document.querySelectorAll('button')].find(button => (button.getAttribute('aria-label') || button.textContent.trim()) === 'Open practice experiment') || null,
+        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && (event.label || event.text.trim()) === 'Open practice experiment') && /fictional practice experiment/i.test(document.body.innerText),
       },
       {
         instruction: 'Check the recipe target before judging the samples.',
@@ -23,8 +23,8 @@ module.exports = {
       {
         instruction: 'Calculate the sample rows so you can review which ones are ready.',
         hint: 'The result table keeps invalid and infeasible rows visible for review.',
-        target: () => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Review samples and calculate') || null,
-        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && event.text.includes('Review samples and calculate')) && [...document.querySelectorAll('tr')].some(row => row.innerText.includes('Practice B')),
+        target: () => [...document.querySelectorAll('button')].find(button => (button.getAttribute('aria-label') || button.textContent.trim()) === 'Review samples and calculate') || null,
+        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && (event.label || event.text).includes('Review samples and calculate')) && [...document.querySelectorAll('tr')].some(row => row.innerText.includes('Practice B')),
       },
       {
         instruction: 'Compare the results and select the sample marked ready.',
@@ -101,6 +101,12 @@ module.exports = {
         },
       },
       {
+        instruction: 'Open Plate map in Your plan.',
+        hint: 'You can switch steps without losing your sample list.',
+        target: () => document.querySelector('[data-testid="plate-tab"]'),
+        done: () => document.querySelector('[data-testid="plate-tab"]')?.getAttribute('aria-current') === 'step',
+      },
+      {
         instruction: 'Compute the plate layout with both negative controls included.',
         hint: 'The plate table will show the well, gene, type, label and replicate for every assigned well.',
         target: () => document.querySelector('[data-testid="calculate-btn"]'),
@@ -109,6 +115,12 @@ module.exports = {
           const text = table?.innerText || ''
           return !!table && text.includes('Practice control') && text.includes('Practice treatment') && text.includes('RT−') && text.includes('RNA−')
         },
+      },
+      {
+        instruction: 'Select View table below the plate.',
+        hint: 'The Export step contains the well assignments and review controls.',
+        target: () => document.querySelector('[data-testid="view-table-btn"]'),
+        done: () => document.querySelector('[data-testid="step-export"]')?.getAttribute('aria-current') === 'step',
       },
       {
         instruction: 'Review the per-well rows, including an RT− row and an RNA− row.',
@@ -129,6 +141,12 @@ module.exports = {
         },
       },
       {
+        instruction: 'Return to Plate map.',
+        hint: 'The new stock values are saved in this practice plan.',
+        target: () => document.querySelector('[data-testid="plate-tab"]'),
+        done: () => document.querySelector('[data-testid="plate-tab"]')?.getAttribute('aria-current') === 'step',
+      },
+      {
         instruction: 'Recompute the layout after entering the practice stock amounts.',
         hint: 'The earlier layout is marked stale after a stock value changes. Recomputing refreshes the well and template checks.',
         target: () => document.querySelector('[data-testid="calculate-btn"]'),
@@ -138,6 +156,12 @@ module.exports = {
           const events = window.__easyPracticeEvents || []
           return !!table && !!confirmation && !confirmation.disabled && events.some(event => event.type === 'click' && event.text.includes('Compute layout'))
         },
+      },
+      {
+        instruction: 'Select View table to check the updated plan.',
+        hint: 'Review the updated assignments before confirming.',
+        target: () => document.querySelector('[data-testid="view-table-btn"]'),
+        done: () => document.querySelector('[data-testid="step-export"]')?.getAttribute('aria-current') === 'step',
       },
       {
         instruction: 'Confirm you reviewed the sample IDs, recipe, controls and wells.',
@@ -161,7 +185,7 @@ module.exports = {
         instruction: 'Open the built-in fictional qPCR experiment.',
         hint: 'The example contains Target and Reference assays, with Control and Treatment groups.',
         target: () => document.querySelector('.st-key-practice_open button'),
-        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && event.text.trim() === 'Open practice experiment') && document.body.innerText.includes('Practice experiment · fictional observations'),
+        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && (event.label || event.text.trim()) === 'Open practice experiment') && document.body.innerText.includes('Practice experiment · fictional observations'),
       },
       {
         instruction: 'Confirm the instrument columns and proposed well mapping.',
@@ -233,26 +257,26 @@ module.exports = {
       {
         instruction: 'Open the built-in fictional ELISA plate.',
         hint: 'The example has a calibrated range and includes samples on both sides of that range.',
-        target: () => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Open practice experiment') || null,
-        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && event.text.trim() === 'Open practice experiment') && /fictional practice experiment/i.test(document.body.innerText),
+        target: () => [...document.querySelectorAll('button')].find(button => (button.getAttribute('aria-label') || button.textContent.trim()) === 'Open practice experiment') || null,
+        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && (event.label || event.text.trim()) === 'Open practice experiment') && /fictional practice experiment/i.test(document.body.innerText),
       },
       {
         instruction: 'Confirm the reader rows and plate identities.',
         hint: 'The fictional table includes five standard levels, two blanks and sample replicates.',
         target: () => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Confirm import and mapping') || null,
-        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && event.text.includes('Confirm import and mapping')) && document.body.innerText.includes('STEP 2 OF 5'),
+        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && event.text.includes('Confirm import and mapping')) && !!document.querySelector('nav[aria-label="Analysis steps"] button:nth-child(2)[aria-current="step"]'),
       },
       {
         instruction: 'Review the standard concentrations and blank wells, then confirm them.',
         hint: 'The practice curve uses a twofold dilution and the declared H1 and H2 blanks. Review the settings before continuing.',
         target: () => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Confirm standards and blanks') || null,
-        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && event.text.includes('Confirm standards and blanks')) && document.body.innerText.includes('STEP 3 OF 5'),
+        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && event.text.includes('Confirm standards and blanks')) && !!document.querySelector('nav[aria-label="Analysis steps"] button:nth-child(3)[aria-current="step"]'),
       },
       {
         instruction: 'Review the fitted curve and approve it if the diagnostics are usable.',
         hint: 'Quality checks are advisory. Inspect the fitted range and residuals; an unusual result is not automatically an error.',
-        target: () => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Approve reviewed fit') || null,
-        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && event.text.includes('Approve reviewed fit')) && document.body.innerText.includes('STEP 4 OF 5'),
+        target: () => [...document.querySelectorAll('button')].find(button => (button.getAttribute('aria-label') || button.textContent.trim()) === 'Approve reviewed fit') || null,
+        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && (event.label || event.text).includes('Approve reviewed fit')) && !!document.querySelector('nav[aria-label="Analysis steps"] button:nth-child(4)[aria-current="step"]'),
       },
       {
         instruction: 'Find the sample row whose result is above the calibrated range.',
@@ -264,7 +288,7 @@ module.exports = {
         instruction: 'Confirm the concentration review, keeping the out-of-range result visible in the record.',
         hint: 'Out-of-range samples have no final concentration. Their status and reason remain in the results.',
         target: () => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Confirm concentration review') || null,
-        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && event.text.includes('Confirm concentration review')) && document.body.innerText.includes('STEP 5 OF 5'),
+        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && event.text.includes('Confirm concentration review')) && !!document.querySelector('nav[aria-label="Analysis steps"] button:nth-child(5)[aria-current="step"]'),
       },
       {
         instruction: 'Download the reviewed sample CSV.',
