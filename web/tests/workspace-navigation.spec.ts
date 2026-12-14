@@ -244,14 +244,15 @@ test('a worksheet step change clears the old prerequisite and follows the select
     const nav = document.createElement('nav')
     nav.setAttribute('aria-label', 'Preparation steps')
     nav.innerHTML = '<button aria-current="step">Recipe</button><button>Samples</button><button>Review &amp; export</button>'
+    const field = document.createElement('textarea')
+    field.setAttribute('aria-label', 'Sample table')
     nav.querySelectorAll('button').forEach(button => button.addEventListener('click', () => {
+      if (button.textContent === 'Samples') nav.after(field)
+      else field.remove()
       nav.querySelector('[aria-current]')?.removeAttribute('aria-current')
       button.setAttribute('aria-current', 'step')
     }))
     document.querySelector('#root')!.prepend(nav)
-    const field = document.createElement('textarea')
-    field.setAttribute('aria-label', 'Sample table')
-    nav.after(field)
   })
   await page.evaluate(navigation('cdna'))
   await page.getByTestId('workspace-home').locator('[data-workspace-action=preparation]').click()
