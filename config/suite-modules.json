@@ -65,7 +65,7 @@
         "ELISA-analysis-app"
       ],
       "targetDir": "apps/elisa-analysis",
-      "sourceRevision": "bc13599be9fdf09e20eef0e5a5c646a69214065c",
+      "sourceRevision": "e3b7282debf514c11f9044a9e16eaf24cfc373f0",
       "repository": "https://github.com/meghamsh738/ELISA-analysis-app"
     },
     {
