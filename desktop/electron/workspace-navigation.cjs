@@ -182,8 +182,8 @@ function mountWorkspace({ moduleId, label, tasks, css }, openDestination, canRec
   // actual controls appear, but never interrupt a user already using the home.
   const readySelector = {
     labnotebook: '[data-testid="entry-list"]',
-    cdna: '.workflow-nav nav button',
-    'elisa-analysis': '.workflow-nav nav button',
+    cdna: 'nav[aria-label="Preparation steps"] button',
+    'elisa-analysis': 'nav[aria-label="Analysis steps"] button',
     'animal-pairing': '[data-testid="animal-data-input"]',
     breeding: '[data-testid="breeders-upload-field"]',
     ymaze: '[data-testid="ymaze-settings-section"]',

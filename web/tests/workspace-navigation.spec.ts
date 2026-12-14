@@ -157,22 +157,45 @@ test('Inventory lets a keyboard user choose saved names inside the item form', a
 })
 
 test('assay lessons retain interactive steps when the Suite shortcut bar is absent', async ({ page }) => {
-  await page.addStyleTag({ content: 'html[data-easylab-module] .workflow-nav { display: none !important }' })
   await page.addStyleTag({ path: require.resolve('../../desktop/electron/practice-layout.css') })
-  for (const id of ['cdna', 'elisa-analysis']) {
-    await page.evaluate(id => {
+  for (const [id, label] of [['cdna', 'Preparation steps'], ['elisa-analysis', 'Analysis steps']]) {
+    await page.evaluate(([id, label]) => {
       document.documentElement.dataset.easylabModule = id
-      delete document.documentElement.dataset.easylabPracticing
-      document.body.innerHTML = '<div class="next-app"><aside class="workflow-nav"><nav><button>Review</button></nav></aside></div>'
+      document.documentElement.dataset.easylabPracticing = id
+      document.body.innerHTML = '<div id="easylab-module-shell">Suite</div><nav><button>Review</button></nav>'
+      document.querySelector('nav')!.setAttribute('aria-label', label)
       document.querySelector('button')!.addEventListener('click', event => {
         (event.currentTarget as HTMLButtonElement).textContent = 'Reviewed'
       })
-    }, id)
-    await expect(page.locator('.workflow-nav')).toBeHidden()
-    await page.evaluate(id => { document.documentElement.dataset.easylabPracticing = id }, id)
-    await page.getByRole('button', { name: 'Review', exact: true }).click()
+    }, [id, label])
+    await expect(page.locator('#easylab-module-shell')).toBeHidden()
+    await page.getByRole('navigation', { name: label }).getByRole('button', { name: 'Review', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Reviewed' })).toBeVisible()
   }
+})
+
+test('cDNA resumes a saved sample draft when the new step strip loads', async ({ page }) => {
+  await page.evaluate(() => {
+    localStorage.setItem('easylab:workspace:cdna', 'samples')
+    localStorage.setItem('easylab-next:cdna:experiment:v1', JSON.stringify({ raw_text: 'Demo A' }))
+  })
+  await page.evaluate(navigation('cdna'))
+  await expect(page.getByTestId('workspace-home')).toBeVisible()
+  await page.evaluate(() => {
+    const nav = document.createElement('nav')
+    nav.setAttribute('aria-label', 'Preparation steps')
+    nav.innerHTML = '<button>✓ Samples</button>'
+    nav.querySelector('button')!.onclick = () => {
+      const field = document.createElement('textarea')
+      field.setAttribute('aria-label', 'Sample table')
+      field.value = 'Demo A'
+      nav.after(field)
+    }
+    document.querySelector('#root')!.prepend(nav)
+  })
+  await expect(page.getByRole('textbox', { name: 'Sample table' })).toHaveValue('Demo A')
+  await expect(page.getByTestId('workspace-shortcuts').locator('[data-workspace-action=samples]')).toHaveAttribute('aria-current', 'location')
+  await expect(page.locator('body')).not.toHaveAttribute('data-generated', 'yes')
 })
 
 test('desktop Focus keeps shortcuts in the single application bar with work directly below it', async ({ page }) => {
