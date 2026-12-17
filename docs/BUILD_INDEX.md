@@ -1,6 +1,16 @@
 # EasyLab Suite build checkpoints
 
-> Latest development milestone [Photos and visual workspaces](#photos-and-visual-workspaces).
+> Latest development milestone [Local workspaces](#local-workspaces).
+
+## Local workspaces
+
+**17 December 2026 · Mac 0.3.0-dev.5 · Apple silicon · `85ea56b` · `codex/easylab-next-20261113` · Ready for review**
+
+[Packaged Mac screenshots and checks](../design-review/builds/85ea56b-local/README.md) · [Folder choice](../design-review/builds/85ea56b-local/folder.png) · [Notebook page](../design-review/builds/85ea56b-local/notebook-view.png) · [Candidate list](../design-review/builds/85ea56b-local/breeding.png) · [Spreadsheet input](../design-review/builds/85ea56b-local/cdna.png)
+
+- All ten tools can resume a selected local or mounted folder. Each workspace stays separate from original storage. The Mac notebook no longer needs a cloud account.
+- Seven paste inputs across six tools use editable grids. Notebook entries combine formatted text, tables, drawings and annotated images. The Breeding Pair Selector keeps the selected parents visible while filtering.
+- 54 Suite desktop and grid checks, 52 Suite browser tests and 74 Notebook browser tests passed. The locally signed package passed hidden app checks for all ten tools, folder switching, restart and simulated drive loss. Neither installed app changed. No physical network share was tested.
 
 ## Photos and visual workspaces
 
