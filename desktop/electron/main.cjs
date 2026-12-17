@@ -10,6 +10,7 @@ const { buildModuleShellOverlayScript } = require('./module-shell.cjs')
 const { buildPracticeShell } = require('./practice-shell.cjs')
 const { buildWorkspaceNavigationScript } = require('./workspace-navigation.cjs')
 const { clearAbandonedAttempts, completedLessons, createAttempt, isPracticeId, openOnAvailablePort, practiceRequest, recordCompletion, registerPracticeChild, verifyAttempt } = require('./practice-runtime.cjs')
+const { createFolderHost } = require('./workspace-host.cjs')
 const { notebookBrowserUrl } = require('./notebook-browser.cjs')
 const {
   MODULE_DEV_PORTS,
@@ -291,21 +292,23 @@ let whatsappIntakeServer = null
 let telegramIntakePoller = null
 const backendPorts = new Map()
 
+const dataBoundary = () => folders.check()
 const ensureDirectories = (paths) => {
+  const boundary = dataBoundary()
   const targets = Object.values(paths || {}).filter((val) => typeof val === 'string' && val.trim())
   targets.forEach((target) => {
-    if (!isPathInside(runtimeLayout.runtimeRoot, target)) {
-      throw new Error(`Next runtime directories must stay under ${runtimeLayout.runtimeRoot}: ${target}`)
+    if (!isPathInside(boundary, target)) {
+      throw new Error(`Next runtime directories must stay under ${boundary}: ${target}`)
     }
-    assertNoSymlinkPathComponents(runtimeLayout.runtimeRoot, target)
+    assertNoSymlinkPathComponents(boundary, target)
     fs.mkdirSync(target, { recursive: true })
-    assertNoSymlinkPathComponents(runtimeLayout.runtimeRoot, target)
+    assertNoSymlinkPathComponents(boundary, target)
   })
 }
 
 const getDefaultPaths = (moduleId) => {
   const moduleFolder = MODULES[moduleId]?.storage ?? MODULES[moduleId]?.label ?? 'Suite'
-  const base = path.join(runtimeLayout.dataRoot, moduleFolder)
+  const base = path.join(folders.layout.dataRoot, moduleFolder)
   return {
     dataPath: path.join(base, 'data'),
     attachmentsPath: path.join(base, 'attachments'),
@@ -316,22 +319,42 @@ const getDefaultPaths = (moduleId) => {
 
 const getModuleSettingsPath = (moduleId) => {
   const moduleFolder = MODULES[moduleId]?.storage ?? MODULES[moduleId]?.label ?? 'Suite'
-  return path.join(runtimeLayout.dataRoot, moduleFolder, 'settings.json')
+  return path.join(folders.layout.dataRoot, moduleFolder, 'settings.json')
 }
 
 const assertSafeModuleSettingsPath = (moduleId) => {
   const settingsPath = getModuleSettingsPath(moduleId)
-  assertIsolatedFilePath(runtimeLayout.runtimeRoot, settingsPath)
+  assertIsolatedFilePath(dataBoundary(), settingsPath)
 }
 
-const configurePreviewDownloads = () => {
+const configuredSessions = new WeakSet()
+const configurePreviewDownloads = (activeSession) => {
+  if (configuredSessions.has(activeSession)) return
+  configuredSessions.add(activeSession)
+  // Only local services may supply app resources. In particular a pasted
+  // document cannot silently load remote images or send a background request.
+  if (!practiceId) activeSession.webRequest.onBeforeRequest((details, callback) => {
+    const url = new URL(details.url)
+    if (!['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol)) return callback({})
+    callback({ cancel: !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) })
+  })
   const pendingPaths = new Set()
-  session.defaultSession.on('will-download', (_event, item, contents) => {
+  activeSession.on('will-download', (_event, item, contents) => {
     let moduleId = practiceId
     try { moduleId ||= new URL(contents.getURL()).searchParams.get('easylabModule') } catch { return }
-    if (!practiceId && !MODULES[moduleId]) return
-    const directory = getDefaultPaths(moduleId).exportsPath
-    ensureDirectories({ exportsPath: directory })
+    if (!practiceId && !Object.hasOwn(MODULES,moduleId)) {
+      if (!folders.current || contents.getURL().split('#')[0] !== suiteHomeUrl) return
+      moduleId = 'suite'
+    }
+    let directory
+    try {
+      directory = getDefaultPaths(moduleId).exportsPath
+      ensureDirectories({ exportsPath: directory })
+    } catch {
+      item.cancel()
+      contents.executeJavaScript("window.alert('Export paused. Reconnect the workspace folder and try again.')").catch(()=>{})
+      return
+    }
     const rawName = path.basename(item.getFilename())
     const safeName = !rawName || rawName === '.' || rawName === '..' ? 'download' : rawName
     const name = practiceId && !/^practice[-_ ]/i.test(safeName) ? 'Practice-' + safeName : safeName
@@ -466,7 +489,7 @@ const ensureLabnoteStorage = () => {
 const readLabnoteState = () => {
   const { stateFile } = getLabnoteStorage()
   try {
-    assertIsolatedFilePath(runtimeLayout.runtimeRoot, stateFile)
+    assertIsolatedFilePath(dataBoundary(), stateFile)
     if (!fs.existsSync(stateFile)) return null
     const raw = fs.readFileSync(stateFile, 'utf-8')
     return JSON.parse(raw)
@@ -478,7 +501,7 @@ const readLabnoteState = () => {
 const writeLabnoteState = (payload) => {
   ensureLabnoteStorage()
   const { stateFile } = getLabnoteStorage()
-  assertIsolatedFilePath(runtimeLayout.runtimeRoot, stateFile)
+  assertIsolatedFilePath(dataBoundary(), stateFile)
   const tempFile = `${stateFile}.${process.pid}.${Date.now()}.tmp`
   fs.writeFileSync(tempFile, `${JSON.stringify(payload, null, 2)}\n`, 'utf-8')
   fs.renameSync(tempFile, stateFile)
@@ -1503,7 +1526,7 @@ const handleLabnoteApiRequest = async (req, res) => {
       const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
       const finalName = `${stem}-${suffix}${ext}`
       const fullPath = path.join(uploadsDir, finalName)
-      assertIsolatedFilePath(runtimeLayout.runtimeRoot, fullPath)
+      assertIsolatedFilePath(dataBoundary(), fullPath)
       fs.writeFileSync(fullPath, parsed.buffer)
 
       sendJson(res, 200, { ok: true, url: `${LABNOTE_UPLOADS_PREFIX}${finalName}` })
@@ -1591,7 +1614,7 @@ const spawnStaticServer = async (moduleId, port, options = {}) => {
           return
         }
         try {
-          assertIsolatedFilePath(runtimeLayout.runtimeRoot, uploadPath)
+          assertIsolatedFilePath(dataBoundary(), uploadPath)
         } catch {
           res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' })
           res.end('Invalid upload path')
@@ -1945,7 +1968,8 @@ const getRequiredModuleArtifacts = (moduleId) => {
     return [
       'app.py', 'requirements.txt', 'qpcr_core.py', 'qpcr_workflow.py', 'qpcr_statistics.py',
       'qpcr_io.py', 'qpcr_graphs.py', 'qpcr_storage.py', 'qpcr_session.py', 'qpcr_example.py',
-      'qpcr_review_export.py',
+      'qpcr_review_export.py', 'paste_grid/__init__.py', 'paste_grid/component.py', 'paste_grid/validation.py',
+      'paste_grid/frontend/index.html', 'paste_grid/frontend/paste-grid.js', 'paste_grid/frontend/paste-grid.css',
     ]
   }
   return ['web/index.html']
@@ -2031,7 +2055,13 @@ const spawnFastApi = async (moduleId, port, options = {}) => {
   ensureDirectories(defaultPaths)
   fs.mkdirSync(path.dirname(getModuleSettingsPath(moduleId)), { recursive: true })
   assertSafeModuleSettingsPath(moduleId)
-  const env = { ...buildModuleEnvironment(process.env, runtimeLayout, moduleId), PYTHONPATH: moduleRoot }
+  const env = { ...buildModuleEnvironment(process.env, folders.layout, moduleId), PYTHONPATH: moduleRoot }
+  if (folders.current) {
+    env.EASYLAB_RUNTIME_ROOT = folders.check()
+    env.EASYLAB_DATA_ROOT = folders.layout.dataRoot
+    env.EASYLAB_WORKSPACE_ID = folders.current.id
+    env.EASYLAB_WRITER_ID = folders.current.token
+  }
   let proc
 
   try {
@@ -2099,7 +2129,14 @@ const spawnStreamlit = async (moduleId, port, options = {}) => {
   ensureDirectories(defaultPaths)
   fs.mkdirSync(path.dirname(getModuleSettingsPath(moduleId)), { recursive: true })
   assertSafeModuleSettingsPath(moduleId)
-  const env = { ...buildModuleEnvironment(process.env, runtimeLayout, moduleId), PYTHONPATH: moduleRoot }
+  const env = { ...buildModuleEnvironment(process.env, folders.layout, moduleId), PYTHONPATH: moduleRoot }
+  if (folders.current) {
+    env.EASYLAB_RUNTIME_ROOT = folders.check()
+    env.EASYLAB_DATA_ROOT = folders.layout.dataRoot
+    env.EASYLAB_WORKSPACE_ID = folders.current.id
+    env.EASYLAB_WRITER_ID = folders.current.token
+    if (moduleId === 'qpcr-analysis') env.EASYLAB_SETTINGS_PATH = path.join(folders.layout.dataRoot,'qPCR Analysis','settings')
+  }
   let proc
 
   try {
@@ -2171,12 +2208,14 @@ const createSuiteWindow = ({ loadHome = true, show = !backgroundCheck } = {}) =>
     title: app.getName(),
     icon: resolveWindowIcon(),
     webPreferences: {
+      session: folders.session,
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
     },
   })
 
+  folders.guard(win)
   win.webContents.on('will-prevent-unload', (event) => {
     if (practiceId) { event.preventDefault(); return }
     if (win.webContents.getURL().split('#', 1)[0] !== suiteHomeUrl) return
@@ -2198,6 +2237,7 @@ const createSuiteWindow = ({ loadHome = true, show = !backgroundCheck } = {}) =>
 
 const loadSuiteHome = async (win) => {
   if (!win || win.isDestroyed()) return
+  if (win.webContents.getURL() && !await folders.flush(win)) return
   detachModuleShell(win)
   win.setTitle(app.getName())
   win.webContents.setZoomFactor(1)
@@ -2230,7 +2270,7 @@ const attachModuleShell = (win, moduleId) => {
     if (currentModule !== moduleId) return
     const modules = Object.values(MODULES).map(({ id, label }) => ({ id, label }))
     win.webContents.executeJavaScript(
-      [buildModuleShellOverlayScript(moduleId, MODULES[moduleId].label, modules),
+      [buildModuleShellOverlayScript(moduleId, MODULES[moduleId].label, modules, !!folders.current),
         buildWorkspaceNavigationScript(moduleId, MODULES[moduleId].label), buildZoomOverlayScript('module-' + moduleId)].join('\n'), true,
     ).catch(err => console.warn('Module navigation could not load', err))
   }
@@ -2239,6 +2279,8 @@ const attachModuleShell = (win, moduleId) => {
 }
 
 const prepareModuleLaunch = async (moduleId, options = {}) => {
+  if (folders.switching) return null
+  folders.check()
   const config = MODULES[moduleId]
   if (!config || (practiceId && practiceId !== moduleId)) return null
   let moduleRoot
@@ -2287,6 +2329,7 @@ const prepareModuleLaunch = async (moduleId, options = {}) => {
 }
 
 const prewarmModule = async (moduleId) => {
+  if (folders.switching) return false
   if (!MODULES[moduleId]) return false
   const existing = prewarmPromises.get(moduleId)
   if (existing) return existing
@@ -2307,6 +2350,7 @@ const openModuleInWindow = async (win, moduleId) => {
   const launch = await prepareModuleLaunch(moduleId, { silent: true })
   if (!launch) throw new Error('Could not start ' + config.label + '. Please try again.')
 
+  if (!await folders.flush(win)) throw Error('Save the current changes first.')
   win.setTitle(`Easylab Suite Next - ${config.label}`)
   win.webContents.setZoomFactor(1)
   attachModuleShell(win, moduleId)
@@ -2339,12 +2383,14 @@ const createModuleWindow = async (moduleId) => {
     title: `Easylab Suite Next · ${config.label}`,
     icon: resolveWindowIcon(moduleId),
     webPreferences: {
+      session: folders.session,
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       additionalArguments: [`--easylab-module=${moduleId}`],
     },
   })
+  folders.guard(win)
   attachModuleShell(win, moduleId)
 
   if (launch.url.startsWith('file:')) {
@@ -2476,8 +2522,26 @@ ipcMain.handle('start-practice', (event, id) => {
 })
 ipcMain.handle('exit-practice', () => { if (practiceId) app.quit() })
 
+const folders = createFolderHost({
+  ipcMain, dialog, openLink:async url=>{ if (!backgroundCheck) await shell.openExternal(url) }, BrowserWindow, session, home:suiteHomeUrl, runtime:runtimeLayout,
+  modules: MODULES, moduleRoot: getModuleRoot, practice: !!practiceId,
+  forbidden:[rootDir, ordinaryLayout.allowedRoot, path.join(app.getPath('appData'),'easylab-suite')],
+  onSession: configurePreviewDownloads,
+  settle: () => Promise.allSettled([...prewarmPromises.values()]),
+  restart: current => {
+    for (const id of backendProcesses.keys()) stopBackend(id)
+    for (const id of staticServers.keys()) stopStaticServer(id)
+    const next = createSuiteWindow({loadHome:false,show:false})
+    next.setBounds(current.getBounds())
+    loadSuiteHome(next).then(()=>{
+      if (!backgroundCheck) next.show()
+      if (!current.isDestroyed()) current.destroy()
+    }).catch(error=>console.error('Could not open workspace',error))
+  },
+})
+app.on('will-quit',()=>folders.release())
 app.whenReady().then(async () => {
-  configurePreviewDownloads()
+  folders.start()
   if (practiceId) {
     try {
       await openPracticeWindow()
@@ -2488,35 +2552,6 @@ app.whenReady().then(async () => {
     return
   }
   clearAbandonedAttempts(ordinaryLayout.runtimeRoot)
-  if (isWhatsappIntakeMode || isTelegramIntakeMode) {
-    try {
-      if (isWhatsappIntakeMode) {
-        whatsappIntakeServer = await startWhatsappIntakeServer()
-        if (!whatsappIntakeServer) app.quit()
-      }
-      if (isTelegramIntakeMode) {
-        telegramIntakePoller = startTelegramIntakePoller()
-        if (!telegramIntakePoller) app.quit()
-      }
-    } catch (err) {
-      console.error(err instanceof Error ? err.message : String(err))
-      app.quit()
-    }
-    return
-  }
-
-  startWhatsappIntakeServer()
-    .then((server) => {
-      if (server) whatsappIntakeServer = server
-    })
-    .catch((err) => console.warn('WhatsApp intake not started', err))
-
-  try {
-    telegramIntakePoller = startTelegramIntakePoller()
-  } catch (err) {
-    console.warn('Telegram intake not started', err)
-  }
-
   createSuiteWindow()
 
   app.on('activate', () => {
@@ -2524,7 +2559,17 @@ app.whenReady().then(async () => {
   })
 })
 
-app.on('before-quit', () => {
+let finishing = false
+app.on('before-quit', event => {
+  if (folders.current && !folders.readyToQuit) {
+    event.preventDefault()
+    if (!finishing) {
+      finishing = true
+      folders.prepareQuit().then(ok => { if (ok) app.quit() })
+        .catch(console.error).finally(() => { finishing = false })
+    }
+    return
+  }
   quitting = true
   for (const backend of startingBackends) if (backend.exitCode === null && !backend.killed) backend.kill()
   for (const child of practiceChildren) if (child.connected) child.send({ type: 'close' })
@@ -2561,6 +2606,7 @@ ipcMain.handle('return-to-suite', (event) => {
 })
 
 ipcMain.handle('open-notebook-in-browser', async (event) => {
+  if (folders.current) throw new Error('Use the notebook in this window to keep saving in the chosen folder.')
   if (practiceId) throw new Error('Practice stays in this window.')
   const url = notebookBrowserUrl({
     frameUrl: event.senderFrame?.url,
@@ -2592,9 +2638,11 @@ ipcMain.handle('save-gel-project', async (event, fileName, contents) => {
     await fs.promises.writeFile(destination, Buffer.from(contents))
     return true
   }
+  const destination = folders.current ? path.join(folders.layout.dataRoot,'Gel Labeler','exports') : app.getPath('downloads')
+  if (folders.current) ensureDirectories({destination})
   const result = await dialog.showSaveDialog(win, {
     title: 'Save editable gel project',
-    defaultPath: path.join(app.getPath('downloads'), suggestedName),
+    defaultPath: path.join(destination, suggestedName),
     filters: [{ name: 'Gel project', extensions: ['json'] }],
   })
   if (result.canceled || !result.filePath) return false

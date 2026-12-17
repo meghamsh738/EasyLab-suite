@@ -9,6 +9,9 @@ const script = buildModuleShellOverlayScript('cdna', 'cDNA Calculator', [
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
+  // The host restores its folder before the first React mount. Wait for that
+  // mount before replacing the launcher with this test's module fixture.
+  await page.getByTestId('suite-root').waitFor()
   await page.evaluate(() => {
     document.body.innerHTML = '<label>Sample <input aria-label="Sample" value="Sample 1"></label><button>Calculate</button>'
     Object.assign(window, { electronAPI: {

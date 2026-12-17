@@ -12,6 +12,9 @@ function navigation(id: string) {
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
+  // The host restores its folder before the first React mount. Wait for that
+  // mount before replacing the launcher with this test's module fixture.
+  await page.getByTestId('suite-root').waitFor()
   await page.evaluate(() => {
     document.body.innerHTML = '<main id="root"><section data-testid="samples-card"><h2>Sample inputs</h2><label>Sample ID <input></label></section><button id="generate">Generate plate</button></main>'
     document.querySelector('#generate')!.addEventListener('click', () => { document.body.dataset.generated = 'yes' })

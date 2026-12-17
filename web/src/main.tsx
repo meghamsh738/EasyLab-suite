@@ -1,10 +1,9 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-import App from './App.tsx'
+import { connectFolder, failedToOpen } from '../../desktop/electron/workspace-state.mjs'
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+connectFolder().then(async () => {
+  const { default: App } = await import('./App.tsx')
+  createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
+}).catch(failedToOpen)

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
+import WorkspaceFolder from './WorkspaceFolder'
 import flaskMark from './assets/ui/easylab-flask.svg'
 import labNotebookIcon from './assets/module-icons/labnotebook.svg'
 import labNotebookBenchIcon from './assets/module-icons/bench/labnotebook.svg'
@@ -230,7 +231,7 @@ const isToolId = (value: string | null): value is ToolId => value !== null && TO
 
 const GROUPS: Array<'All' | ModuleGroup> = ['All', 'Notebook', 'Planning', 'Analysis', 'Colony', 'Behaviour', 'Supplies']
 const TASK_KEYWORDS: Record<ToolId, string> = {
-  labnotebook: 'Write dated experiment notes, attach files, and review captured lab messages.',
+  labnotebook: 'Write dated notes, add tables and drawings, and keep images with each entry.',
   cdna: 'Calculate RNA input, dilution volumes, reaction mixes, and pipetting instructions for cDNA prep.',
   'qpcr-planner': 'Place samples and controls on 96- or 384-well plates, then review mixes and handoff labels.',
   'qpcr-analysis': 'Review Ct data, choose reference sets, inspect sample-level results, and export figures or reports.',
@@ -567,6 +568,7 @@ function SuiteLauncher() {
             <img src={flaskMark} alt="" width="34" height="34" />
             <h1>EasyLab<span> Next</span></h1>
           </div>
+          <WorkspaceFolder />
           {!practicePickerOpen && <button ref={practicePickerTriggerRef} type="button" className="practice-picker-trigger"
             onClick={openPracticePicker}>Practice lessons</button>}
         </div>

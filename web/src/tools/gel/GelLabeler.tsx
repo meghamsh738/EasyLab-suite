@@ -269,6 +269,19 @@ export default function GelLabeler({ onBack, onStartPractice, practice = false }
     return () => { active = false }
   }, [practice])
 
+  // The folder host can be asked to quit before the autosave delay expires.
+  useEffect(() => {
+    if (practice || !source || !window.__easyLabFlush) return
+    const commit = async () => {
+      await saveGelDraft(source, annotations)
+      setDraftSaveState('saved')
+    }
+    window.__easyLabCommitEdits = commit
+    return () => {
+      if (window.__easyLabCommitEdits === commit) delete window.__easyLabCommitEdits
+    }
+  }, [annotations, practice, source])
+
   useEffect(() => {
     if (practice || !source) return
     const restored = skipDraftAutosaveRef.current

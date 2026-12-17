@@ -3,41 +3,25 @@ module.exports = {
     title: 'Create and revisit a lab note',
     steps: [
       {
-        instruction: 'Open the month in the sidebar. Choose an unmarked day, then click “Add entry for…” to start a practice note.',
-        hint: 'Today’s starter note is already there. Pick another day so you can see the new entry appear.',
-        target: () => {
-          const day = document.querySelector('button[data-testid^="calendar-day-"]:not(.outside):not(.has-entry)')
-          if (day?.getClientRects().length) return day
-          const toggle = document.querySelector('[data-testid="sidebar-calendar-toggle"]')
-          return toggle?.getClientRects().length ? toggle : document.querySelector('[data-testid="mobile-open-sidebar"]')
-        },
+        instruction: 'Choose New entry in the notebook sidebar to start a practice note.',
+        hint: 'Your starter note stays in the list. New entry opens a fresh page for writing.',
+        target: () => document.querySelector('.entry-navigator .en-new') || document.querySelector('[data-testid="new-entry-action"]'),
         setup: function setupNotebookPractice() {
           const state = window.__labNotebookPractice || (window.__labNotebookPractice = {})
           if (state.baselineIds) return true
-          const visibleRows = [...document.querySelectorAll('[data-testid^="entry-list-item-"]')]
-          if (!visibleRows.length) return false
-
-          const ids = visibleRows.map(row => row.getAttribute('data-testid').slice('entry-list-item-'.length))
-          const activeRow = visibleRows.find(row => row.classList.contains('active')) || visibleRows[0]
-          const activeId = activeRow?.getAttribute('data-testid')?.slice('entry-list-item-'.length)
+          const rows = [...document.querySelectorAll('[data-testid^="entry-list-item-"]')]
+          if (!rows.length) return false
+          const idOf = row => row.getAttribute('data-testid').slice('entry-list-item-'.length)
+          state.baselineIds = rows.map(idOf)
+          const active = rows.find(row => row.getAttribute('aria-current') === 'page' || row.classList.contains('active')) || rows[0]
+          state.starterEntryId = idOf(active)
           const entriesKey = Object.keys(localStorage).find(key => key === 'labnote.entries' || key.endsWith('.labnote.entries'))
           if (entriesKey) {
             try {
               const entries = JSON.parse(localStorage.getItem(entriesKey) || '{}')
-              if (entries && typeof entries === 'object') {
-                for (const [id, entry] of Object.entries(entries)) {
-                  if (entry && typeof entry.id === 'string') ids.push(entry.id)
-                  else ids.push(id)
-                }
-                const starter = entries[activeId] || Object.values(entries).find(entry => entry?.id === activeId)
-                if (starter?.dateBucket) state.starterDate = starter.dateBucket
-              }
-            } catch { /* The visible entries still provide a safe baseline. */ }
+              state.baselineIds = [...new Set([...state.baselineIds, ...Object.keys(entries)])]
+            } catch { /* Visible entries provide a baseline. */ }
           }
-
-          state.baselineIds = [...new Set(ids)]
-          state.starterEntryId = activeId
-          if (!state.starterDate) state.starterDate = document.querySelector('.calendar-day.today')?.getAttribute('data-testid')?.replace('calendar-day-', '')
           state.noteText = 'Practice only: reviewed the synthetic checkerboard; no real sample was used.'
           state.imageFilename = 'practice-checkerboard.png'
           state.leftEntry = false
@@ -47,20 +31,10 @@ module.exports = {
           const state = window.__labNotebookPractice
           if (!state?.baselineIds?.length) return false
           const rows = [...document.querySelectorAll('[data-testid^="entry-list-item-"]')]
-          const createdRow = rows.find(row => !state.baselineIds.includes(row.getAttribute('data-testid').slice('entry-list-item-'.length)))
-          if (!createdRow) return false
-
-          state.entryId = createdRow.getAttribute('data-testid').slice('entry-list-item-'.length)
-          const entriesKey = Object.keys(localStorage).find(key => key === 'labnote.entries' || key.endsWith('.labnote.entries'))
-          if (entriesKey) {
-            try {
-              const entries = JSON.parse(localStorage.getItem(entriesKey) || '{}')
-              const entry = entries?.[state.entryId] || Object.values(entries || {}).find(item => item?.id === state.entryId)
-              if (entry?.dateBucket) state.entryDate = entry.dateBucket
-            } catch { /* The calendar selection can supply the date later. */ }
-          }
-          if (!state.entryDate) state.entryDate = document.querySelector('.calendar-day.selected')?.getAttribute('data-testid')?.replace('calendar-day-', '')
-          return true
+          const created = rows.find(row => !state.baselineIds.includes(row.getAttribute('data-testid').slice('entry-list-item-'.length)))
+          if (!created) return false
+          state.entryId = created.getAttribute('data-testid').slice('entry-list-item-'.length)
+          return Boolean(document.querySelector('[data-testid="slate-editor"]') || document.querySelector('[data-testid="edit-note-btn"]'))
         },
       },
       {
@@ -74,7 +48,7 @@ module.exports = {
         },
       },
       {
-        instruction: 'Click Edit, then use the checkerboard sample button in this guide to attach the fictional picture. Click Save in the notebook.',
+        instruction: 'Open Edit if needed, then use the checkerboard sample button in this guide. Click Save in the notebook.',
         hint: 'The sample is drawn for practice. The button sends it through the notebook’s normal image attachment control.',
         target: () => document.getElementById('easylab-practice-guide')?.shadowRoot?.querySelector('[data-testid="practice-notebook-sample"]') || document.querySelector('[data-testid="edit-note-btn"]'),
         setup: function addNotebookSampleButton() {
@@ -159,20 +133,17 @@ module.exports = {
         },
       },
       {
-        instruction: 'Use the calendar to open the starter entry on its date. Then select your practice date and reopen your new entry from Recent entries. Find the checkerboard image in the note.',
-        hint: 'Open the sidebar and select the month to show the full calendar. The picture should still be attached after you reopen this entry.',
+        instruction: 'Select the starter entry in the sidebar, then reopen your practice entry. Find the checkerboard image in the note.',
+        hint: 'Use the dated entry rows in the sidebar. The image should still be attached after reopening.',
         target: () => {
           const state = window.__labNotebookPractice
-          const day = state?.leftEntry
-            ? document.querySelector(`[data-testid="calendar-day-${state.entryDate}"]`)
-            : document.querySelector(`[data-testid="calendar-day-${state?.starterDate}"]`)
-          if (day?.getClientRects().length) return day
-          const toggle = document.querySelector('[data-testid="sidebar-calendar-toggle"]')
-          return toggle?.getClientRects().length ? toggle : document.querySelector('[data-testid="mobile-open-sidebar"]')
+          const id = state?.leftEntry ? state.entryId : state?.starterEntryId
+          return (id && document.querySelector('[data-testid="entry-list-item-' + CSS.escape(id) + '"]'))
+            || document.querySelector('[data-testid="mobile-open-sidebar"]')
         },
         setup: function prepareNotebookReopen() {
           const state = window.__labNotebookPractice
-          if (!state?.entryId || !state.attachmentId || !state.entryDate || !state.starterEntryId || !state.starterDate) return false
+          if (!state?.entryId || !state.attachmentId || !state.starterEntryId) return false
           if (!state.watchEntries) {
             state.watchEntries = true
             document.addEventListener('click', event => {
@@ -186,12 +157,9 @@ module.exports = {
         done: function notebookImageFoundAgain() {
           const state = window.__labNotebookPractice
           if (!state?.entryId || !state.attachmentId) return false
-          const activeRow = document.querySelector('[data-testid^="entry-list-item-"].active')
-          const activeId = activeRow?.getAttribute('data-testid')?.slice('entry-list-item-'.length)
-          if (activeId === state.starterEntryId) {
-            state.leftEntry = true
-            return false
-          }
+          const active = document.querySelector('[data-testid^="entry-list-item-"][aria-current="page"], [data-testid^="entry-list-item-"].active')
+          const activeId = active?.getAttribute('data-testid')?.slice('entry-list-item-'.length)
+          if (activeId === state.starterEntryId) { state.leftEntry = true; return false }
           if (!state.leftEntry || activeId !== state.entryId) return false
           const view = document.querySelector('[data-testid="entry-view"]')
           const image = [...(view?.querySelectorAll('[data-testid="image-block-card"] img') || [])].find(item => item.alt === state.imageFilename)

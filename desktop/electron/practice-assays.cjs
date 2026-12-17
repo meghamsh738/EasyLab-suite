@@ -18,7 +18,8 @@ module.exports = {
         instruction: 'Open Samples and calculate the fictional example.',
         hint: 'Compare the RNA concentration and available stock with the recipe target.',
         target: () => [...document.querySelectorAll('nav[aria-label="Preparation steps"] button')].find(button => button.textContent.includes('Samples')) || null,
-        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && event.text.includes('Samples')) && !!document.querySelector('textarea[aria-label="Sample table"]'),
+        done: () => (window.__easyPracticeEvents || []).some(event => event.type === 'click' && event.text.includes('Samples'))
+          && !!(document.querySelector('.sample-editor-wrap [data-paste-grid]') || document.querySelector('textarea[aria-label="Sample table"]')),
       },
       {
         instruction: 'Calculate the sample rows so you can review which ones are ready.',
@@ -73,7 +74,13 @@ module.exports = {
       {
         instruction: 'Enter two fictional samples with their groups.',
         hint: 'Use these two rows: Practice control, Control; Practice treatment, Treatment. RT− and RNA− are selected in this fresh plan.',
-        target: () => document.querySelector('[data-testid="samples-textarea"]') || document.querySelector('[data-testid="samples-mode-toggle"]'),
+        target: () => {
+          const grid = document.querySelector('[data-testid="samples-card"] [data-paste-grid]')
+          return grid?.querySelector('tbody input')
+            || grid
+            || document.querySelector('[data-testid="samples-textarea"]')
+            || document.querySelector('[data-testid="samples-mode-toggle"]')
+        },
         setup: () => {
           if (!document.querySelector('[data-testid="samples-card"]')) return false
           const modal = document.querySelector('.setup-modal')
@@ -96,8 +103,13 @@ module.exports = {
         },
         done: () => {
           const field = document.querySelector('[data-testid="samples-textarea"]')
-          const value = (field?.value || '').replace(/\r/g, '')
-          return value.includes('Practice control,Control') && value.includes('Practice treatment,Treatment')
+          const grid = document.querySelector('[data-testid="samples-card"] [data-paste-grid]')
+          const value = (grid
+            ? Array.from(grid.querySelectorAll('tbody tr')).map(row =>
+              Array.from(row.querySelectorAll('td[data-column] input')).map(input => input.value).join('\t')
+            ).join('\n')
+            : field?.value || '').replace(/\r/g, '')
+          return /Practice control[\t,]Control/.test(value) && /Practice treatment[\t,]Treatment/.test(value)
         },
       },
       {

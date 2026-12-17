@@ -5,7 +5,7 @@ function notebookBrowserUrl({ frameUrl, port, serverOwned }) {
   if (!serverOwned || frame.origin !== target.origin || frame.username || frame.password || !['/', '/index.html'].includes(frame.pathname) || frame.searchParams.get('easylabModule') !== 'labnotebook') {
     throw new Error('The browser link is only available from this Suite’s Lab Notebook.')
   }
-  // Only the owned local app is opened; renderer URLs and OAuth parameters are never forwarded.
+  // Only the owned local app is opened; renderer URLs and query parameters are never forwarded.
   return target.href
 }
 

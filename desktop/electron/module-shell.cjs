@@ -3,7 +3,7 @@ const path = require('node:path')
 const { toolIdentity } = require('./tool-identity.cjs')
 
 // Suite-owned presentation is applied to bundled modules without changing their data or calculations.
-function mountModuleShell({ moduleId, label, modules, theme, shellCss, flask, identity }) {
+function mountModuleShell({ inWorkspace, moduleId, label, modules, theme, shellCss, flask, identity }) {
   const api = window.electronAPI
   if (!api?.returnToSuite) return
   const previousShell = document.getElementById('easylab-module-shell')
@@ -72,7 +72,7 @@ function mountModuleShell({ moduleId, label, modules, theme, shellCss, flask, id
     finally { practiceButton.disabled = false; practiceButton.textContent = 'Practice' }
   })
   const browserButton = root.querySelector('.browser')
-  browserButton.hidden = moduleId !== 'labnotebook' || typeof api.openNotebookInBrowser !== 'function'
+  browserButton.hidden = inWorkspace || moduleId !== 'labnotebook' || typeof api.openNotebookInBrowser !== 'function'
   const dialog = root.querySelector('dialog')
   const error = root.querySelector('.error')
   const message = root.querySelector('.message')
@@ -82,6 +82,63 @@ function mountModuleShell({ moduleId, label, modules, theme, shellCss, flask, id
   let trigger = null
   const controller = new AbortController()
   shell.addEventListener('easylab-dispose', () => controller.abort(), { once: true })
+  if (inWorkspace) {
+    dialog.querySelector('p').textContent = 'EasyLab will save your working draft in the selected folder. Export any finished results you want to keep separately.'
+  }
+  if (inWorkspace && moduleId === 'qpcr-analysis') {
+    // Streamlit writes through its Python process. Do not stop that process
+    // while the last pasted value is still travelling through the component.
+    const grid = () => document.querySelector('iframe[title*="easylab_paste_grid"]')
+      ?.contentDocument?.querySelector('[data-paste-text]')
+    const sha = async value => {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
+      return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+    }
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+    let pendingText
+    window.addEventListener('message', event => {
+      if (event.origin !== location.origin || event.data?.type !== 'streamlit:setComponentValue') return
+      const frame = document.querySelector('iframe[title*="easylab_paste_grid"]')
+      if (frame && event.source === frame.contentWindow) pendingText = event.data.value
+    }, {signal:controller.signal})
+    window.__easyLabFlush = async () => {
+      const focused = document.activeElement
+      const frame = document.querySelector('iframe[title*="easylab_paste_grid"]')
+      const text = frame ? (grid()?.dataset.pasteText ?? pendingText) : undefined
+      if (focused?.matches('input,textarea,[contenteditable=true]')) focused.blur()
+      const wanted = typeof text === 'string' ? await sha(text) : null
+      const deadline = Date.now() + 8000
+      // Give a just-blurred native widget time to dispatch its change.
+      if (focused?.matches('input,textarea,[contenteditable=true]')) await wait(180)
+      let reason = 'The working draft is still saving. Wait a moment, then try again.'
+      do {
+        const node = document.querySelector('[data-easylab-draft-protocol="1"]')
+        const failed = node?.hasAttribute('data-easylab-draft-error')
+        const offered = node?.hasAttribute('data-easylab-draft-offer')
+        const saved = node?.dataset.easylabDraftSha256 || node?.dataset.easylabDraftOfferSha256
+        if (failed) {
+          if (node.dataset.easylabDraftErrorCode === 'write-blocked' && !text) return true
+          reason = 'The draft could not be saved. Reconnect your workspace and retry the edit before leaving.'
+          break
+        }
+        if (saved && (!wanted || saved === wanted) && !document.querySelector('[data-testid="stStatusWidget"] [data-testid="stSpinner"]')) {
+          error.hidden = true
+          pendingText = undefined
+          return true
+        }
+        if (offered) {
+          reason = 'Choose Recover draft or Start fresh before editing this table.'
+          break
+        }
+        if (!node && !text && !document.querySelector('[data-testid="stApp"]')) return true
+        await wait(80)
+      } while (Date.now() < deadline)
+      error.textContent = reason
+      error.hidden = false
+      return false
+    }
+    controller.signal.addEventListener('abort', () => { delete window.__easyLabFlush }, {once:true})
+  }
   if (moduleId === 'qpcr-planner' || moduleId === 'elisa-analysis') {
     // Older module themes override the data-driven inline well colours with !important.
     // Preserve the module's own colour, including later React updates, above those rules.
@@ -175,10 +232,10 @@ function mountModuleShell({ moduleId, label, modules, theme, shellCss, flask, id
   document.body.append(shell)
 }
 
-function buildModuleShellOverlayScript(moduleId, label, modules) {
+function buildModuleShellOverlayScript(moduleId, label, modules, inWorkspace = false) {
   const shellCss = fs.readFileSync(path.join(__dirname, 'module-shell.css'), 'utf8')
   const flask = 'data:image/svg+xml;base64,' + fs.readFileSync(path.join(__dirname, '../../web/src/assets/ui/easylab-flask.svg')).toString('base64')
   const theme = fs.readFileSync(path.join(__dirname, 'module-theme.css'), 'utf8')
-  return `;(${mountModuleShell.toString()})(${JSON.stringify({ moduleId, label, modules, theme, shellCss, flask, identity: toolIdentity(moduleId) })});`
+  return `;(${mountModuleShell.toString()})(${JSON.stringify({ inWorkspace, moduleId, label, modules, theme, shellCss, flask, identity: toolIdentity(moduleId) })});`
 }
 module.exports = { buildModuleShellOverlayScript }

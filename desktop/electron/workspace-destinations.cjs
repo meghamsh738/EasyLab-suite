@@ -14,9 +14,10 @@ async function openWorkspaceDestination(moduleId, actionId) {
     }) || null;
   const focusAndScroll = (element) => {
     if (!element) return false;
-    const target = element.matches?.('input,textarea,select,button,a,[tabindex]')
+    const gridInput = element.querySelector?.('[data-paste-grid] tbody input:not(:disabled), [data-paste-grid] .easylab-paste-grid__formula-input:not(:disabled)');
+    const target = gridInput || (element.matches?.('input,textarea,select,button,a,[tabindex]')
       ? element
-      : element.querySelector?.('h1,h2,h3,[role="status"],input,textarea,select,button') || element;
+      : element.querySelector?.('h1,h2,h3,[role="status"],input,textarea,select,button') || element);
     if (!target.hasAttribute?.('tabindex') && !target.matches?.('input,textarea,select,button,a')) {
       target.setAttribute?.('tabindex', '-1');
     }
@@ -34,6 +35,18 @@ async function openWorkspaceDestination(moduleId, actionId) {
     if (!clickIfNeeded(button)) return false;
     await new Promise((resolve) => setTimeout(resolve, 80));
     return true;
+  };
+  const pasteGrid = (label) => findVisible('[data-paste-grid]', (element) =>
+    element.querySelector?.('table[role="grid"]')?.getAttribute?.('aria-label') === label);
+  const editableValue = (element) => {
+    if (!element) return '';
+    if (typeof element.value === 'string') return element.value;
+    if (typeof element.dataset?.gridValue === 'string') return element.dataset.gridValue;
+    const valueHost = element.closest?.('[data-grid-value]');
+    if (typeof valueHost?.dataset?.gridValue === 'string') return valueHost.dataset.gridValue;
+    return Array.from(element.querySelectorAll?.('tbody tr') || []).map((row) =>
+      Array.from(row.querySelectorAll?.('td[data-column] input') || []).map((input) => input.value ?? '').join('\t')
+    ).join('\n');
   };
 
   let target = null;
@@ -68,22 +81,22 @@ async function openWorkspaceDestination(moduleId, actionId) {
       focusAndScroll(calendar);
       return opened();
     }
-    const filesTab = findVisible('[role="tab"][aria-label="Files"]') || findVisible('[data-testid="mobile-nav-files"]');
+    const filesTab = findVisible('.entry-navigator [role="tab"]', element => textOf(element) === 'Files') || findVisible('[data-testid="mobile-nav-files"]') || findVisible('[data-testid="editor-tab-files"]');
     if (!clickIfNeeded(filesTab)) return { ok: false, message: 'The notebook Files destination is not available.' };
     await new Promise((resolve) => setTimeout(resolve, 80));
-    target = findVisible('[data-testid="file-hub-pane"]');
+    target = findVisible('[data-testid="file-hub-pane"]') || findVisible('#entry-panel-files');
   }
 
   if (moduleId === 'cdna') {
     const navNames = { recipe: 'Recipe', samples: 'Samples', preparation: 'Preparation' };
-    const sampleField = () => findVisible('textarea[aria-label="Sample table"]');
+    const sampleField = () => pasteGrid('Samples') || findVisible('textarea[aria-label="Sample table"]');
     // Samples unmounts on the Recipe and Review steps. Reveal it before
     // checking the draft, without triggering its calculation button.
     if (actionId === 'preparation' && !sampleField()
         && !await clickNavText('nav[aria-label="Preparation steps"] button', (text) => text.includes(navNames.samples))) {
       return { ok: false, message: 'The cDNA sample step is not available.' };
     }
-    if (actionId === 'preparation' && !sampleField()?.value?.trim()) {
+    if (actionId === 'preparation' && !editableValue(sampleField()).trim()) {
       target = sampleField();
       if (!target) target = findVisible('h2', (element) => textOf(element).includes(navNames.samples));
       activeId = 'samples';
@@ -118,7 +131,11 @@ async function openWorkspaceDestination(moduleId, actionId) {
     if (usesSteps && steps[actionId]) {
       await clickNavText(`[data-testid="${steps[actionId]}"]`, () => true);
       if (actionId === 'mix' && findVisible('#focus-mix')) return opened();
-      if (actionId === 'samples' && findVisible('[data-testid="samples-card"]')) return opened();
+      if (actionId === 'samples' && findVisible('[data-testid="samples-card"]')) {
+        target = pasteGrid('Samples') || findVisible('[data-testid="samples-card"]');
+        focusAndScroll(target);
+        return opened();
+      }
     } else if (findVisible('[data-testid="plate-tab"][aria-pressed="false"]')) {
       await clickNavText('[data-testid="plate-tab"]', () => true);
     }
@@ -272,12 +289,12 @@ async function openWorkspaceDestination(moduleId, actionId) {
       return findVisible('button', (element) => (element.getAttribute?.('aria-label') || textOf(element)) === labels[stepName])
         || findVisible('h2,h3', (element) => textOf(element).includes(stepName));
     };
-    const focusElisaImport = () => findVisible('textarea[aria-label="Reader output"]')
+    const focusElisaImport = () => pasteGrid('Reader output') || findVisible('textarea[aria-label="Reader output"]')
       || findVisible('label.file-button', (element) => textOf(element).includes('Choose reader file'))
       || findVisible('h3', (element) => textOf(element) === 'Import reader output');
     const importDataPresent = () => {
-      const input = document.querySelector('textarea[aria-label="Reader output"]');
-      return Boolean(input?.value?.trim());
+      const input = pasteGrid('Reader output') || document.querySelector('textarea[aria-label="Reader output"]');
+      return Boolean(editableValue(input).trim());
     };
     const routeElisaImport = async (why) => {
       if (!await selectElisaStep('Import & map')) return false;
@@ -338,7 +355,7 @@ async function openWorkspaceDestination(moduleId, actionId) {
 
   if (moduleId === 'animal-pairing') {
     const roster = () => findVisible('[data-testid="animal-data-input"]');
-    const hasRoster = () => Boolean(roster()?.value?.trim());
+    const hasRoster = () => Boolean(editableValue(roster()).trim());
     if (actionId === 'roster') target = roster();
     if (actionId === 'groups') {
       const groupsTab = findVisible('[data-testid="mode-distribute"]');
@@ -391,7 +408,7 @@ async function openWorkspaceDestination(moduleId, actionId) {
 
   if (moduleId === 'ymaze') {
     const animalInput = () => findVisible('[data-testid="ymaze-animal-input"]');
-    const hasAnimals = () => Boolean(animalInput()?.value?.trim());
+    const hasAnimals = () => Boolean(editableValue(animalInput()).trim());
     const hasSchedule = () => Boolean(findVisible('.schedule-view-tabs') || findVisible('[data-testid="ymaze-day-table"]') || findVisible('[data-testid="ymaze-assignment-table"]'));
     const routeToAnimals = () => {
       target = animalInput();
@@ -443,7 +460,11 @@ function recoverableWorkspaceDestination(moduleId, actionId) {
       const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
       if (actionId === 'today') return Boolean(document.querySelector(`[data-workspace-entry-date="${today}"]`));
       if (actionId === 'calendar') return Boolean(document.querySelector('[data-testid="entry-list"] button'));
-      if (actionId === 'attachments') return Array.from(document.querySelectorAll('[data-testid^="entry-list-item-"]')).some((element) => /\b\d+\s+files?\b/i.test(element.textContent || ''));
+      if (actionId === 'attachments') {
+        return Object.keys(window.localStorage).filter(key => key === 'labnote.attachments' || key.endsWith('.labnote.attachments')).some(key => {
+          try { const items = parse(key); return Array.isArray(items) && items.length > 0; } catch { return false; }
+        });
+      }
       return false;
     }
     if (moduleId === 'cdna') {

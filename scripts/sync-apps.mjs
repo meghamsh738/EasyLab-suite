@@ -1,4 +1,4 @@
-import { cp, mkdir, rm, access, lstat, readdir } from 'node:fs/promises'
+import { writeFile, cp, mkdir, rm, access, lstat, readdir } from 'node:fs/promises'
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -327,6 +327,7 @@ const syncQpcrAnalysis = async () => {
     await copyDir(sourceFile, path.join(targetRoot, file))
   }
 
+  await copyDir(path.join(sourceRoot, 'paste_grid'), path.join(targetRoot, 'paste_grid'))
   const sampleData = path.join(sourceRoot, 'sample-data')
   try {
     await access(sampleData)
@@ -388,6 +389,20 @@ const main = async () => {
     label: 'Y-Maze Randomizer',
     sourceCandidates: sourceCandidates.ymaze,
   })
+  // Bootstrap browser-backed records before importing each app. Standalone
+  // module builds remain independent and practice uses its disposable profile.
+  for (const [id, root] of Object.entries(targets)) {
+    if (id === 'qpcr-analysis') continue
+    const web = path.join(root,'web')
+    const entry = path.join(web,'index.html')
+    const html = readFileSync(entry,'utf8')
+    const script = /<script type="module"[^>]*src="([.][/][^"]+)"[^>]*><[/]script>/
+    const match = html.match(script)
+    if (!match) throw Error('Missing local renderer entry for '+id)
+    await cp(path.join(suiteRoot,'desktop/electron/workspace-state.mjs'),path.join(web,'workspace-state.js'))
+    await writeFile(path.join(web,'workspace-start.js'), "import {connectFolder, failedToOpen} from './workspace-state.js'; connectFolder().then(()=>import(" + JSON.stringify(match[1]) + ")).catch(failedToOpen)")
+    await writeFile(entry,html.replace(script,'<script type="module" src="./workspace-start.js"></script>'))
+  }
   if (requireExplicitSources) writeModuleReceipt(suiteRoot, manifest, inspectModuleSources(manifest))
   console.log('Easylab suite modules synced.')
 }

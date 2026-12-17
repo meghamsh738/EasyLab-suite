@@ -1,7 +1,17 @@
 /// <reference types="vite/client" />
 
+type FolderChoice = { directory: string; base: string; id: string | null }
+type WorkspaceStatus = { folder: FolderChoice | null; remember: boolean; missing: string; previous: string }
+
 interface Window {
+  __easyLabCommitEdits?: () => Promise<void>
+  __easyLabFlush?: (leaving?: boolean) => Promise<boolean>
   electronAPI?: {
+    folder?: {
+      status: () => Promise<WorkspaceStatus>
+      choose: () => Promise<FolderChoice | null>
+      use: (mode: 'selected' | 'retry' | 'default' | 'current', remember: boolean) => Promise<WorkspaceStatus>
+    }
     launchModule: (
       moduleId:
         | 'labnotebook'

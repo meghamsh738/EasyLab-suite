@@ -18,7 +18,8 @@ module.exports = {
             return false
           }
           const input = document.querySelector('[data-testid="animal-data-input"]')
-          if (!input?.value.includes('E101,')) return false
+          const value = input?.dataset?.gridValue ?? input?.value ?? ''
+          if (!value.includes('E101,')) return false
           sessionStorage.removeItem('easylab-practice-original-e101-group')
           return undefined
         },
@@ -140,45 +141,32 @@ module.exports = {
           const panel = document.querySelector('[data-testid="breeding-results-panel"]')
           const direct = panel?.querySelector('.candidate-pane')
           const rows = Array.from(direct?.querySelectorAll('.pair-candidate') || [])
+          const comparison = panel?.querySelector('.selected-pair-pane')
+          const genes = Array.from(comparison?.querySelectorAll('.genotype-chip b') || []).map(item => item.textContent.trim().toLowerCase())
           return rows.length === 2
-            && rows.every(row => row.textContent.includes('No shared parent identified')
-              && Array.from(row.querySelectorAll('.candidate-loci .pill')).some(pill => /^cre\s/i.test(pill.textContent))
-              && Array.from(row.querySelectorAll('.candidate-loci .pill')).some(pill => /^reporter\s/i.test(pill.textContent)))
+            && comparison?.textContent.includes('No shared parent identified')
+            && genes.includes('cre') && genes.includes('reporter')
         },
       },
       {
-        instruction: 'Choose Compare pair for the higher estimate. Check both animals’ parent records.',
+        instruction: 'Select the candidate with the higher estimate. Check both animals’ parent records.',
         hint: 'Check the sire and dam under each animal, then match the IDs to Breeder Preview.',
         target: () => {
           const panel = document.querySelector('[data-testid="breeding-results-panel"]')
           const direct = panel?.querySelector('.candidate-pane')
-          return Array.from(direct?.querySelectorAll('button') || []).find(button => button.textContent.trim() === 'Compare pair') || null
+          return direct?.querySelector('.pair-candidate .candidate-select-row') || null
         },
         done: () => {
           const panel = document.querySelector('[data-testid="breeding-results-panel"]')
           const selectedNames = panel?.querySelector('.selected-pair-pane .selected-heading h2')?.textContent.trim() || ''
           const direct = panel?.querySelector('.candidate-pane')
           const topRow = direct?.querySelector('.pair-candidate')
-          const headers = Array.from(panel?.querySelectorAll('table') || []).find(table =>
-            Array.from(table.querySelectorAll('th')).some(th => th.textContent.trim() === 'breeder_name'))
-          const headerNames = Array.from(headers?.querySelectorAll('thead th') || []).map(th => th.textContent.trim())
-          const rows = Array.from(headers?.querySelectorAll('tbody tr') || [])
-          const breederIndex = headerNames.indexOf('breeder_name')
-          const sireIndex = headerNames.indexOf('sire_id')
-          const damIndex = headerNames.indexOf('dam_id')
-          const idIndex = headerNames.indexOf('breeder_id')
-          const chosen = selectedNames.split(' × ')
-          const male = rows.find(row => row.querySelectorAll('td')[breederIndex]?.textContent.trim() === chosen[0])
-          const female = rows.find(row => row.querySelectorAll('td')[breederIndex]?.textContent.trim() === chosen[1])
-          const knownParents = row => Boolean(row
-            && row.querySelectorAll('td')[idIndex]?.textContent.trim()
-            && row.querySelectorAll('td')[sireIndex]?.textContent.trim()
-            && row.querySelectorAll('td')[damIndex]?.textContent.trim())
+          const parentIds = Array.from(panel?.querySelectorAll('.selected-pair-pane .lineage-node strong') || [])
+            .map(item => item.textContent.trim())
           return selectedNames === 'Practice Male B × Practice Female'
             && topRow?.dataset.selected === 'true'
             && topRow.textContent.includes('100.00%')
-            && knownParents(male) && knownParents(female)
-            && headerNames.includes('sire_id') && headerNames.includes('dam_id')
+            && ['SIRE-B', 'DAM-B', 'SIRE-C', 'DAM-C'].every(id => parentIds.includes(id))
         },
       },
       {
@@ -230,7 +218,8 @@ module.exports = {
             document.querySelector('[data-testid="ymaze-reset-settings-btn"]')?.click()
             return false
           }
-          return input.value.includes('A1,101') ? undefined : false
+          const value = input.dataset?.gridValue ?? input.value ?? ''
+          return value.includes('A1,101') ? undefined : false
         },
         target: () => document.querySelector('[data-testid="generate-btn"]'),
         done: () => {

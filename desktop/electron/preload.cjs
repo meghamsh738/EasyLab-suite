@@ -11,7 +11,27 @@ const moduleIdFromUrl = (() => {
 })()
 const moduleId = moduleIdFromArg || moduleIdFromUrl
 
+window.addEventListener('click', event => {
+  if (!event.isTrusted || event.defaultPrevented || event.button !== 0 || window !== window.top) return
+  const link = event.composedPath().find(node => node instanceof HTMLAnchorElement && node.target === '_blank')
+  if (!link) return
+  let target
+  try { target = new URL(link.href, location.href) } catch { return }
+  if (!['http:', 'https:'].includes(target.protocol) || ['127.0.0.1', 'localhost', '[::1]'].includes(target.hostname)) return
+  event.preventDefault()
+  ipcRenderer.send('open-reference-link', target.href)
+}, true)
+
 contextBridge.exposeInMainWorld('electronAPI', {
+  folder: {
+    status: () => ipcRenderer.invoke('folder-status'),
+    choose: () => ipcRenderer.invoke('folder-pick'),
+    use: (mode,remember) => ipcRenderer.invoke('folder-use',mode,remember),
+    read: () => ipcRenderer.invoke('folder-read'),
+    save: (version,data) => ipcRenderer.invoke('folder-save',version,data),
+    putAsset: bytes => ipcRenderer.invoke('folder-store-asset',bytes),
+    asset: key => ipcRenderer.invoke('folder-asset',key),
+  },
   startPractice: id => ipcRenderer.invoke('start-practice', id),
   getPracticeTool: () => ipcRenderer.invoke('get-practice-tool'),
   getCompletedPractice: () => ipcRenderer.invoke('get-completed-practice'),

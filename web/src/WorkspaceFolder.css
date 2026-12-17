@@ -1,0 +1,32 @@
+.suite .workspace-folder-trigger { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; }
+.workspace-folder-trigger svg, .folder-location svg { width: 20px; color: var(--action); flex-shrink: 0; }
+.workspace-folder-trigger i { width: 7px; height: 7px; border-radius: 50%; background: #11835e; }
+.folder-dialog {
+  color: var(--ink); width: min(520px, 94vw); max-height: 92dvh; border: 1px solid var(--line); padding: 28px;
+  border-radius: 18px; margin: auto; box-shadow: 0 25px 85px #11192f38; overflow-wrap: anywhere;
+}
+.folder-dialog::backdrop { background: #131d344d; backdrop-filter: blur(3px); }
+.suite .folder-dialog h2 { font-size: 25px; letter-spacing: -.025em; margin-bottom: 6px; }
+.folder-dialog p { color: var(--muted); line-height: 1.5; }
+.folder-dialog section { margin-block: 22px 18px; border-radius: 12px; border: 1px solid var(--line); background: #f7f9fd; padding: 16px; }
+.folder-location { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 16px; }
+.folder-location svg { width: 35px; fill: #d3e2ff; }
+.folder-location strong { font-size: 16px; }
+.folder-location p { font-size: 14px; margin-top: 3px; }
+.folder-location small { margin-left: auto; font-size: 13px; white-space: nowrap; color: #116d49; font-weight: 580; }
+.folder-dialog label { display: flex; gap: 10px; align-items: center; font-weight: 530; }
+.folder-dialog input { accent-color: var(--action); width: 17px; height: 17px; margin: 0; }
+.folder-dialog .folder-note { font-size: 14px; margin-top: 10px; }
+.folder-dialog .folder-problem { margin-top: 15px; padding: 10px 12px; color: #873918; background: #fff3e0; border-radius: 8px; font-size: 14px; }
+.folder-dialog footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 24px; }
+.suite .folder-reset { color: #274caa; border-color: transparent; padding-inline: 3px; margin-right: auto; }
+@media(max-width: 650px) {
+  .workspace-folder-trigger span { display: none; }
+  .suite .workspace-folder-trigger { padding: 7px; }
+  .folder-dialog { padding: 19px; }
+  .suite-top .suite-width { gap: 5px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .folder-dialog[open] { animation: folder-open .17s ease-out; }
+  @keyframes folder-open { from { opacity: 0; transform: translateY(5px); } }
+}

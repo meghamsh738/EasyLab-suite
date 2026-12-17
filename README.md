@@ -1,12 +1,26 @@
 # Easylab Suite
 
-## EasyLab Next — development line (not installed)
+## EasyLab Next for Mac
 
-The current development branch is `codex/easylab-next-20261113`. Calculator phase 3 adds editable recipes, feasibility review, 96/384-well planning and analysis handoff in the separate cDNA and qPCR Planner modules. ELISA phase 2 remains pinned in `config/suite-modules.json`. qPCR Analysis supports independent reference sets in one run. Its checked source is pinned alongside both calculators and ELISA in `config/suite-modules.json`. This is development source only: no Next package has been built or installed, and the Next branch has not been merged into the stable release or published as a release. The installed Suite 0.2.1 and all nine original checkouts are preserved.
+The development branch is `codex/easylab-next-20261113`. The current ten-tool Suite works locally. [Builds, screenshots and checks](docs/BUILD_INDEX.md) cover the Apple silicon development app. Stable 0.2.1 remains a separate release.
 
-The Next runtime root is `/Volumes/Coding Projects/Active/easylab-next/runtime`. Strict loopback ports are Suite **18578**, Lab Notebook **18530**, cDNA API **18511** / browser **19511**, qPCR Planner API **18512** / browser **19512**, qPCR Analysis **18501**, Animal Pairing **18521**, Breeding **18522**, and Y-Maze **18523**. ELISA uses strict **18514** for its standalone browser preview and opens a bundled static page without a listener in the Suite. Suite build, lint and 12 browser tests passed. The final Next title, desktop and narrow layouts were visually checked without overflow or console errors/warnings. All task-owned browser and preview-server sessions are closed. Native Excel, packaged macOS/installed behavior and Windows checks remain unverified. Next Notebook scope excludes cloud and mobile support.
+### Start or reopen a workspace
 
-For the approved scope, current verification, runtime paths and next steps, see [the EasyLab Next checkpoint](docs/EASYLAB_NEXT.md) and [build index](docs/BUILD_INDEX.md). qPCR phase-1 review evidence is in the [committed qPCR review record](https://github.com/meghamsh738/qPCR-analysis-app/blob/4d76175dff4ca801551a2572e8439c20cb8a0fde/design-review/next-qpcr-phase-1/README.md).
+1. Open **Workspace folder** from the tool library. Select **Choose folder** and pick an existing writable folder on a local disk or mounted network drive.
+2. Keep **Open this folder when EasyLab starts** selected to remember the location. Choose **Use this folder**. EasyLab creates or reopens an **EasyLab Next** subfolder.
+3. Return to the same control to change folders or choose **Use original storage**. Each workspace starts separately. Existing records stay where they were. Use a tool's local backup or import controls to copy selected records into a new workspace.
+
+Keep the entire **EasyLab Next** folder together, including its workspace marker, records, attachments and tool data. Close EasyLab before moving or backing up the folder. One session can write to a folder at a time. If the disk goes offline, keep the app open, reconnect the same disk and use **Retry**. A network share must support ordinary file creation, exclusive locks and renaming. Folder saving does not replace backups.
+
+### What changed
+
+- Paste Excel tables into cDNA, both qPCR tools, ELISA, Animal Pairing and Y-Maze. Edit values and ranges in place. Mark a header where needed.
+- Lab Notebook combines formatted text, editable tables, drawings and images in an entry. Use the sidebar to search by text, filter by project or date and pin frequently used entries.
+- Breeding Pair Selector shows searchable candidates and the selected parents together. The original ranking and review rules still apply.
+
+### Development checks
+
+Keep the Suite checkout and the eight sibling module repositories together. Point the variables in `.env.4tb` at the matching local checkouts. `config/suite-modules.json` pins the module revisions. Use `node scripts/distribute-paste-grid.mjs --check` to verify shared editor copies, then `npm run sync:apps`, `npm run build` and `npm run lint`. Run the desktop tests with `node --test scripts/*.test.cjs scripts/*.test.mjs shared/paste-grid/*.test.mjs`. For an isolated packaged test use `node scripts/verify-workspace-mac.cjs --bundle "/path/to/Easylab Suite Next (Dev).app"`.
 
 ## Historical stable release information — 0.2.1 and earlier
 
@@ -14,7 +28,6 @@ Everything below describes the stable 0.2.1 release or earlier historical versio
 
 Easylab Suite is an Electron desktop launcher for the Easylab lab workflow apps, with Windows packaging and a locally verified macOS build. It packages Lab Notebook, reagent calculators, qPCR/ELISA tools, animal workflow helpers, and local phone-message intake into one app.
 
-Calculators and analysis tools run locally. The bundled Lab Notebook signs in through Google and syncs through the user's Drive, with offline copies after sign-in. Google authentication runs in a supported normal browser: open Lab Notebook and choose **Open in browser** in the Suite header, then keep Suite running while using the notebook. The browser origin is `http://127.0.0.1:8030`; it must be an authorized JavaScript origin for the configured Google Web application client. This uses the Notebook's existing browser client and does not bypass Google's embedded-browser restriction. Real account login, editing, sync and export require a separate user-controlled check.
 
 **Version 0.2.1**, merged into `main` and installed on the local Mac on 30 October 2026, combines the existing UI refresh and calculator fixes. qPCR's table and copied TSV now include **Sample #**, the position in the input sample list, so repeated labels keep separate identities. The 100 µM stock and 10 µM working choices retain the existing primer dose. Builds verify all eight pinned source revisions, require clean source trees, rebuild frontend assets, and record bundled-file hashes in `apps/module-sources.json`.
 
@@ -22,7 +35,7 @@ For an isolated local preview, use a separate `--user-data-dir` profile and set 
 
 Version 0.2.0 introduces a compact tool library with combined search/category filters, a shared module switcher, and a confirmation before leaving edited work. A Suite-scoped theme gives all eight modules consistent teal navigation, white work panels, readable controls, and responsive layouts. Module-specific field names, calculations, and data-driven plate colours are retained. The cDNA example-data loader is fixed in source commit `6c25e0b` of [cDNA-calculations-app](https://github.com/meghamsh738/cDNA-calculations-app/commit/6c25e0b).
 
-Installed 0.2.1 checks and earlier 0.2.0 verification: [build records](docs/BUILD_INDEX.md). Notebook authenticated workflows remain blocked by Google's `origin_mismatch` for the local URL. Screenshots below predate this refresh and remain as historical feature references.
+Installed 0.2.1 checks and earlier 0.2.0 verification: [build records](docs/BUILD_INDEX.md). Screenshots below predate this refresh and remain as historical feature references.
 
 ### Screenshots
 
@@ -153,7 +166,7 @@ Use the latest Windows installer from the repository releases page when one is p
 
 [Easylab Suite releases](https://github.com/meghamsh738/EasyLab-suite/releases)
 
-If the installer is too large for GitHub releases, host the `.exe` on Google Drive and link it from the release notes or README. Do not commit installers, tokens, local configs, or personal data files into the repository.
+Do not commit installers, tokens, local configs, or personal data files into the repository.
 
 #### Option 2: Build locally
 

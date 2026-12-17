@@ -72,10 +72,11 @@ const extractViteEnvModuleIds = (viteEnvSource) => {
 
 const checkRuntimeArtifacts = (moduleRoot, runtimeType) => {
   const required = runtimeType === 'streamlit'
-    ? ['app.py']
+    ? ['app.py', 'paste_grid/__init__.py', 'paste_grid/component.py', 'paste_grid/validation.py',
+      'paste_grid/frontend/index.html', 'paste_grid/frontend/paste-grid.js', 'paste_grid/frontend/paste-grid.css']
     : runtimeType === 'fastapi'
-      ? ['web/index.html', 'backend/main.py']
-      : ['web/index.html']
+      ? ['web/index.html', 'web/workspace-start.js', 'web/workspace-state.js', 'backend/main.py']
+      : ['web/index.html', 'web/workspace-start.js', 'web/workspace-state.js']
 
   return required.map((relPath) => ({
     relPath,
